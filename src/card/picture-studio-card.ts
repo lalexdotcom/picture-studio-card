@@ -262,7 +262,7 @@ export class PictureStudioCard extends LitElement {
         if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
         return item.config;
       },
-      onCommit: (index, box, position) => activeEditor()?.patchBox(index, box, position),
+      onCommit: (index, box, position) => activeEditor()?.patchSize(index, box.size, position),
     }),
     distort: createDistortTool(),
   };

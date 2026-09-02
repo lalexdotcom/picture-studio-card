@@ -275,11 +275,11 @@ it("restoring proportions holds the top-left corner of the wrapper", async () =>
   await card.updateComplete;
   await flush();
 
-  // patchBox carries the new box (width only, no height key) and the position
-  // _refit computed to keep the top-left corner at the same pixel.
+  // patchSize carries the new size and the position _refit computed to keep
+  // the top-left corner at the same pixel.
   expect(spy.boxes).toHaveLength(1);
   const commit = spy.boxes[0];
-  if (!commit) throw new Error("patchBox was not called");
+  if (!commit) throw new Error("patchSize was not called");
 
   // Simulate the editor applying the committed box and position — the card
   // re-renders and the wrapper takes its new natural height from the ratio.
@@ -291,7 +291,7 @@ it("restoring proportions holds the top-left corner of the wrapper", async () =>
         type: "element",
         position: commit.position ?? { top: "50%", left: "50%" },
         anchor: "center",
-        config: { type: "image", image: "/wide-2x1.png", ...commit.box },
+        config: { type: "image", image: "/wide-2x1.png", size: commit.size },
       },
     ],
   });

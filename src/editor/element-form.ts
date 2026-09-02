@@ -103,7 +103,6 @@ export class PictureStudioElementForm extends LitElement {
     element: { attribute: false },
     anchor: { attribute: false },
     visibility: { attribute: false },
-    measureImageHeight: { attribute: false },
   };
 
   declare hass?: HomeAssistant;
@@ -123,7 +122,6 @@ export class PictureStudioElementForm extends LitElement {
    * A function cannot go stale. It answers when it is asked, which is at the
    * dispatch below — after the width has settled and the card has laid out.
    */
-  declare measureImageHeight?: () => number | undefined;
 
   /** Merge `ev.detail.value` onto the complete flat record and dispatch. */
   private _valueChanged = (ev: CustomEvent<{ value: Record<string, unknown> }>): void => {
@@ -200,14 +198,7 @@ export class PictureStudioElementForm extends LitElement {
         this.dispatchEvent(
           new CustomEvent("element-changed", {
             detail: {
-              // Measured HERE, at the dispatch, and nowhere earlier. See the
-              // comment on `measureImageHeight` for what capturing it sooner
-              // cost. The key is injected rather than passed as an argument so
-              // `fromFormData` stays a pure function of its data.
-              element: imageForm.fromFormData(element, {
-                ...data,
-                __measuredHeight: this.measureImageHeight?.(),
-              }),
+              element: imageForm.fromFormData(element, data),
             },
             bubbles: true,
             composed: true,
