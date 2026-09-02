@@ -254,3 +254,41 @@ describe("the condition marker", () => {
     await release(card, wrapper, { x: 320, y: 150 });
   });
 });
+
+/**
+ * Dragging an item that is not the selected one is legal: the selection only
+ * arrives at the release. While it lasts, the form on the left still names the
+ * selected item, so exactly one ring may be on screen and it is that item's.
+ */
+it("leaves one ring on the selected item while another is dragged", async () => {
+  const card = await mountCard({
+    type: "custom:picture-studio",
+    image: "/local/plan.png",
+    items: [
+      {
+        type: "badge",
+        position: { top: "30%", left: "20%" },
+        config: { type: "entity", entity: "light.a" },
+      },
+      {
+        type: "badge",
+        position: { top: "30%", left: "70%" },
+        config: { type: "entity", entity: "light.b" },
+      },
+    ],
+  });
+  await enterEditing(card);
+  card.style.setProperty("--primary-color", "#03a9f4");
+  const a = wrappers(card)[0] as HTMLElement;
+  const b = wrappers(card)[1] as HTMLElement;
+  // Select A.
+  await press(card, a, { x: 0, y: 0 });
+  await release(card, a, { x: 0, y: 0 });
+  await card.updateComplete;
+  // Now drag B without releasing.
+  await press(card, b, { x: 0, y: 0 });
+  await move(card, b, { x: 20, y: 10 });
+  expect(getComputedStyle(a).outlineStyle).not.toBe("none");
+  expect(getComputedStyle(b).outlineStyle).toBe("none");
+  await release(card, b, { x: 20, y: 10 });
+});

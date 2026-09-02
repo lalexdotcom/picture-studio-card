@@ -1469,11 +1469,26 @@ export class PictureStudioCard extends LitElement {
        A tool that mounts anything into .handles owns the frame instead, and this
        rule falls silent — which is the whole of spec decision 4. It is the common
        case, not a fallback: tools apply to an image element and to nothing else,
-       so a badge, an icon and a label all come through here. */
-    .root:has(.handles:empty) .item.selected,
-    .root:has(.handles:empty) .item.dragging {
+       so a badge, an icon and a label all come through here.
+       The form on the left names the selected item, so the ring belongs to it and
+       to nothing else. .dragging used to carry the ring as well, to bridge the
+       frames between a release and the selection arriving through a re-render —
+       the price of dropping it is that a dragged item's ring appears a frame or
+       two after pointerup, roughly when the form redraws. A late ring that is true
+       beats a continuous one that is false.
+       The second condition is the drag below: :empty tests children, not
+       visibility, so a hidden but full layer would leave the selected item with
+       nothing at all. */
+    .root:is(:has(.handles:empty), :has(.item.dragging:not(.selected))) .item.selected {
       outline: var(--psc-ring-width) solid var(--primary-color);
       outline-offset: var(--psc-ring-offset);
+    }
+    /* While an item that is NOT the selection is dragged, the chrome would be
+       pointing at an item nobody is touching. Hidden rather than emptied: the tool
+       keeps drawing underneath and finds its frame intact at the release, with
+       nothing to rebuild. */
+    .root:has(.item.dragging:not(.selected)) .handles {
+      display: none;
     }
     /* The item being edited comes to the front. This is the one exception to
        "no z-index": it is an editor affordance, it never reaches the config,

@@ -4,6 +4,11 @@
 
 ### Changed
 
+- While you drag an item that is not the one you have selected, only the
+  selected item keeps its outline — the one whose settings are open beside the
+  picture. Until now both were outlined, and the one you were dragging lost its
+  outline again as soon as you let go. Its outline now appears when you drop it,
+  which is when it actually becomes the selected item.
 - **An image now has one size instead of a width and a height, and it always
   keeps its own proportions.** The setting is called **Size**, it is a slider
   from 1 to 100 % of the background's width, and the picture's height follows
