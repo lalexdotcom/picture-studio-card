@@ -8,6 +8,7 @@ import {
   press,
   rectInLayer,
   release,
+  root,
   wrappers,
 } from "./harness";
 
@@ -46,7 +47,9 @@ const armed = async (config: unknown) => {
   );
   wrapper.dispatchEvent(new PointerEvent("pointerup", { pointerId: 9, button: 0, bubbles: true }));
   await card.updateComplete;
-  const handle = wrapper.querySelector(".handle-bottom-right") as HTMLElement;
+  // Handles are in the shared .handles node (last child of .items), not inside
+  // the wrapper, so they sit above every item in stacking order.
+  const handle = root(card).querySelector(".handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
 };
 
@@ -123,7 +126,9 @@ it("centres every corner handle on the selection ring, not on the box it surroun
   const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
   const box = wrapper.getBoundingClientRect();
   const centre = (grip: string): { x: number; y: number } => {
-    const r = (wrapper.querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    // Handles live in the shared .handles node (inside .items), not inside the
+    // wrapper; query the card's render root.
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
 

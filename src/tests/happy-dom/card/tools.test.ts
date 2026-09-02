@@ -11,13 +11,15 @@ import { createResizeTool } from "../../../card/tools/resize-tool";
 function makeBaseFixtures() {
   const root = document.createElement("div");
   const surface = document.createElement("div");
+  const handles = document.createElement("div");
+  handles.className = "handles";
   const wrapperA = document.createElement("div");
   wrapperA.className = "item";
   wrapperA.dataset.index = "0";
   const wrapperB = document.createElement("div");
   wrapperB.className = "item";
   wrapperB.dataset.index = "1";
-  root.append(surface, wrapperA, wrapperB);
+  root.append(surface, wrapperA, wrapperB, handles);
   document.body.append(root);
 
   surface.getBoundingClientRect = () =>
@@ -39,13 +41,20 @@ function makeBaseFixtures() {
     getPosition: () => ({ left: 10, top: 10 }),
     getConfig: (index) => (index === 0 || index === 1 ? { size: 20 } : undefined),
     onCommit: () => {},
+    getHandles: () => handles,
+    wrapperFor: (index) => {
+      if (index === 0) return wrapperA;
+      if (index === 1) return wrapperB;
+      return undefined;
+    },
   };
 
-  return { root, surface, wrapperA, wrapperB, options };
+  return { root, surface, handles, wrapperA, wrapperB, options };
 }
 
 describe("createResizeTool", () => {
   let root: HTMLElement;
+  let handles: HTMLElement;
   let wrapperA: HTMLElement;
   let wrapperB: HTMLElement;
   let options: ResizeToolOptions;
@@ -53,6 +62,7 @@ describe("createResizeTool", () => {
   beforeEach(() => {
     const f = makeBaseFixtures();
     root = f.root;
+    handles = f.handles;
     wrapperA = f.wrapperA;
     wrapperB = f.wrapperB;
     options = f.options;
@@ -62,10 +72,11 @@ describe("createResizeTool", () => {
 
   /**
    * Fires the synthetic pointer sequence that starts a resize gesture on the
-   * named corner handle of a wrapper.  The wrapper and its surface must already
-   * be in the DOM and the tool must already be attached to `root`.
+   * named corner handle. The handle is found in `handlesNode` because the
+   * handles are no longer inside the wrapper. The wrapper and its surface must
+   * already be in the DOM and the tool must already be attached to `root`.
    */
-  const startGestureOn = (wrapper: HTMLElement, corner: string): void => {
+  const startGestureOn = (handlesNode: HTMLElement, wrapper: HTMLElement, corner: string): void => {
     wrapper.getBoundingClientRect = () =>
       ({
         left: 40,
@@ -80,7 +91,7 @@ describe("createResizeTool", () => {
       }) as DOMRect;
     wrapper.setPointerCapture = () => undefined;
     wrapper.releasePointerCapture = () => undefined;
-    const handle = wrapper.querySelector(`.handle-${corner}`) as HTMLElement;
+    const handle = handlesNode.querySelector(`.handle-${corner}`) as HTMLElement;
     handle.dispatchEvent(
       new PointerEvent("pointerdown", {
         pointerId: 1,
@@ -92,14 +103,14 @@ describe("createResizeTool", () => {
     );
   };
 
-  it("mounts handles on the selected wrapper and nowhere else", async () => {
+  it("mounts handles in the shared node for the selected item, and nowhere else", async () => {
     const tool = createResizeTool(options);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
+    expect(handles.querySelectorAll('.handle[data-index="0"]')).toHaveLength(4);
     tool.render({ element: wrapperB, index: 1 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
-    expect(wrapperB.querySelectorAll(".handle")).toHaveLength(4);
+    expect(handles.querySelectorAll('.handle[data-index="0"]')).toHaveLength(0);
+    expect(handles.querySelectorAll('.handle[data-index="1"]')).toHaveLength(4);
   });
 
   it("mounts nothing when there is no selection", async () => {
@@ -107,14 +118,14 @@ describe("createResizeTool", () => {
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
     tool.render(undefined);
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
+    expect(handles.querySelectorAll(".handle")).toHaveLength(0);
   });
 
   it("mounts nothing on an item the resize does not govern", async () => {
     const tool = createResizeTool({ ...options, getConfig: () => undefined });
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
+    expect(handles.querySelectorAll(".handle")).toHaveLength(0);
   });
 
   it("leaves the handles alone while its own gesture is running", async () => {
@@ -130,12 +141,12 @@ describe("createResizeTool", () => {
     const tool = createResizeTool(options);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    const before = Array.from(wrapperA.querySelectorAll(".handle")) as HTMLElement[];
-    startGestureOn(wrapperA, "bottom-right");
+    const before = Array.from(handles.querySelectorAll(".handle")) as HTMLElement[];
+    startGestureOn(handles, wrapperA, "bottom-right");
     // Without the gesture guard, render(undefined) would call unmount() and
-    // strip the handles from wrapperA. The guard must prevent that.
+    // strip the handles from the shared node. The guard must prevent that.
     tool.render(undefined);
-    const after = Array.from(wrapperA.querySelectorAll(".handle")) as HTMLElement[];
+    const after = Array.from(handles.querySelectorAll(".handle")) as HTMLElement[];
     expect(after).toHaveLength(before.length);
     before.forEach((node, i) => {
       expect(after[i]).toBe(node);
@@ -146,7 +157,7 @@ describe("createResizeTool", () => {
     const tool = createResizeTool(options);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    const handle = wrapperA.querySelector(".handle-bottom-right") as HTMLElement;
+    const handle = handles.querySelector(".handle-bottom-right") as HTMLElement;
     expect(tool.hit(handle)?.grip).toBe("bottom-right");
     expect(tool.hit(wrapperA)).toBeUndefined();
   });
@@ -157,26 +168,37 @@ describe("createResizeTool", () => {
     tool.render({ element: wrapperA, index: 0 });
 
     expect(
-      [...wrapperA.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip),
+      [...handles.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip),
     ).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 
+  it("resolves a hit from the handle's own index, not from an ancestor item", () => {
+    const tool = createResizeTool(options);
+    tool.render({ element: wrapperA, index: 0 });
+    const handle = handles.querySelector(".handle-top-left") as HTMLElement;
+    expect(handle.dataset.index).toBe("0");
+    // The handle is NOT inside the wrapper; closest(".item") must return null.
+    // This is the regression guard: if handles are ever put back inside .item,
+    // this assertion makes the breakage visible rather than silent.
+    expect(handle.closest(".item")).toBeNull();
+    expect(tool.hit(handle)).toEqual({ element: wrapperA, index: 0, grip: "top-left" });
+  });
+
   it("mounts four handles on an image, whatever its camera view", () => {
-    const { wrapperA, options } = makeBaseFixtures();
+    const { handles: h, wrapperA: wa, options: opts } = makeBaseFixtures();
     const tool = createResizeTool({
-      ...options,
+      ...opts,
       getConfig: () => ({ size: 30, camera_image: "camera.a", camera_view: "live" }),
     });
-    tool.render({ element: wrapperA, index: 0 });
-    const grips = [...wrapperA.querySelectorAll(".handle")].map(
-      (h) => (h as HTMLElement).dataset.grip,
-    );
+    tool.render({ element: wa, index: 0 });
+    const grips = [...h.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip);
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 });
 
 describe("createDistortTool", () => {
   let root: HTMLElement;
+  let handles: HTMLElement;
   let wrapperA: HTMLElement;
   let options: ResizeToolOptions;
   let commits: unknown[][];
@@ -184,6 +206,7 @@ describe("createDistortTool", () => {
   beforeEach(() => {
     const f = makeBaseFixtures();
     root = f.root;
+    handles = f.handles;
     wrapperA = f.wrapperA;
     commits = [];
     options = {
@@ -210,14 +233,14 @@ describe("createDistortTool", () => {
     const resize = createResizeTool(options);
     const distort = createDistortTool();
     resize.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
+    expect(handles.querySelectorAll(".handle")).toHaveLength(4);
     resize.detach();
     distort.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
+    expect(handles.querySelectorAll(".handle")).toHaveLength(0);
     // Prove the return path: detach distort, re-attach and re-render resize.
     distort.detach();
     resize.attach(root);
     resize.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
+    expect(handles.querySelectorAll(".handle")).toHaveLength(4);
   });
 });

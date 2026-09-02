@@ -256,6 +256,8 @@ export class PictureStudioCard extends LitElement {
   private _tools: Record<ToolId, Tool> = {
     resize: createResizeTool({
       getSurface: () => this.renderRoot.querySelector(".items"),
+      getHandles: () => this.renderRoot.querySelector<HTMLElement>(".handles"),
+      wrapperFor: (index) => this._wrappers[index],
       getAnchor: (index) => {
         const item = this._config?.items[index];
         if (!item || item.type === "unknown") return "auto";
@@ -863,6 +865,12 @@ export class PictureStudioCard extends LitElement {
         this._probes.push(probe);
       });
       this._renderedTypes = types;
+      // The handles node sits last inside .items, above every wrapper, so a
+      // later item in document order can never paint over the selected item's
+      // corner handles.
+      const handlesNode = document.createElement("div");
+      handlesNode.className = "handles";
+      layer.append(handlesNode);
     } else {
       items.forEach((item, index) => {
         if (item.type === "unknown") return;
@@ -1506,17 +1514,25 @@ export class PictureStudioCard extends LitElement {
     .editing .item > * {
       pointer-events: none;
     }
-    /* Handles are mounted by JS on the selected wrapper only, so the old
-       display:none / display:block pair collapses into a single rule.
-       position:absolute is load-bearing: an out-of-flow child cannot shift the
+    /* One shared node for all handles of the selected item, the last child of
+       .items and therefore above every wrapper in stacking order. Handles are
+       positioned by JS in pixels computed from the wrapper's box. */
+    .handles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    /* position:absolute is load-bearing: an out-of-flow child cannot shift the
        wrapper's getBoundingClientRect, which is what both gesture controllers
-       read. */
+       read. The corner handles' left/top are set inline by render(); the side
+       handles (for future tools) still use --psc-handle-outset from CSS. */
     .handle {
       position: absolute;
       /* Half the handle, plus the distance the ring stands off the box: the
          handle's centre then lands ON the ring instead of on the edge the ring
-         surrounds. Derived here, on the handle itself, so an overridden
-         --psc-handle-size in scope is honoured. */
+         surrounds. Used by side handles; the corner handles reproduce this in
+         JS so they can be positioned relative to the surface rather than the
+         wrapper. An overridden --psc-handle-size in scope is honoured either way. */
       --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
       width: var(--psc-handle-size, 10px);
       height: var(--psc-handle-size, 10px);
@@ -1525,33 +1541,20 @@ export class PictureStudioCard extends LitElement {
       border: 2px solid var(--primary-color);
       border-radius: 2px;
       touch-action: none;
-    }
-    /* Overrides .editing .item > *, which mutes children so a badge never
-       sees a click. A handle is the exception: it is the target. The handle
-       rule carries one more class (0,3,0 vs 0,2,0), so specificity wins. */
-    .editing .item > .handle {
+      /* .handles has pointer-events:none; handles inside it need it restored. */
       pointer-events: auto;
     }
-    /* Handles exist only where mounted, so the .editing .item.selected >
-       prefix is now redundant. */
+    /* Corner handles: position is set inline by render(). Only the cursor remains. */
     .handle-top-left {
-      top: var(--psc-handle-outset);
-      left: var(--psc-handle-outset);
       cursor: nwse-resize;
     }
     .handle-top-right {
-      top: var(--psc-handle-outset);
-      right: var(--psc-handle-outset);
       cursor: nesw-resize;
     }
     .handle-bottom-left {
-      bottom: var(--psc-handle-outset);
-      left: var(--psc-handle-outset);
       cursor: nesw-resize;
     }
     .handle-bottom-right {
-      bottom: var(--psc-handle-outset);
-      right: var(--psc-handle-outset);
       cursor: nwse-resize;
     }
     /* A side handle is the same square as a corner — decided over a longer

@@ -1540,24 +1540,29 @@ describe("resize handles", () => {
 
   it("builds four corner handles on the image and none on the icon", async () => {
     const { card } = await editing();
-    const [image, icon] = wrappers(card);
-    expect(image?.querySelectorAll(".handle")).toHaveLength(4);
+    const [, icon] = wrappers(card);
+    // Handles live in the shared .handles node, not inside the wrapper.
+    expect(root(card).querySelectorAll('.handle[data-index="0"]')).toHaveLength(4);
+    // The icon (index 1) is not resizable; the handles node holds none for it.
+    expect(root(card).querySelectorAll('.handle[data-index="1"]')).toHaveLength(0);
+    // Handles are not inside any wrapper.
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
   });
 
   it("names each handle's grip, which is what the hit test reads", async () => {
     const { card } = await editing();
-    const grips = [...(wrappers(card)[0]?.querySelectorAll(".handle") ?? [])].map(
-      (h) => (h as HTMLElement).dataset.grip,
-    );
+    const grips = [
+      ...(root(card).querySelector(".handles")?.querySelectorAll(".handle") ?? []),
+    ].map((h) => (h as HTMLElement).dataset.grip);
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 
   it("shows them only on the selected item: mounted by JS, not CSS display-toggle", async () => {
     // Old strategy: .handle { display:none } toggled to display:block via
-    // .editing .item.selected > .handle. New strategy: the tool mounts nodes
-    // only on the selected wrapper, so the CSS neither hides nor shows them —
-    // position:absolute is what keeps mounting one from shifting the wrapper's box.
+    // .editing .item.selected > .handle. Current strategy: the tool mounts
+    // handles into the shared .handles node (above every item) only for the
+    // selected element — so the CSS neither hides nor shows them, and
+    // position:absolute keeps mounting one from shifting any wrapper's box.
     const rules = cssRules(PictureStudioCard.styles);
     expect(rules.get(".handle")).toMatch("position: absolute");
     expect(rules.get(".editing .item.selected > .handle")).toBeUndefined();
@@ -1567,7 +1572,7 @@ describe("resize handles", () => {
     // Without `isHandle`, the press would resolve to no wrapper — and a press on
     // no wrapper is the deselect, so grabbing a handle would close the form.
     const { card, selections } = await editing();
-    const handle = wrappers(card)[0]?.querySelector(".handle-top-left") as HTMLElement;
+    const handle = root(card).querySelector(".handle-top-left") as HTMLElement;
     handle.setPointerCapture = () => undefined;
     handle.releasePointerCapture = () => undefined;
     const send = (type: string) =>
@@ -1625,7 +1630,7 @@ describe("resize handles", () => {
     wrapper.setPointerCapture = () => undefined;
     wrapper.releasePointerCapture = () => undefined;
 
-    const handle = wrapper.querySelector(".handle-top-left") as HTMLElement;
+    const handle = root(card).querySelector(".handle-top-left") as HTMLElement;
     handle.dispatchEvent(
       new PointerEvent("pointerdown", {
         pointerId: 1,
@@ -1697,7 +1702,7 @@ describe("resize handles", () => {
     wrapper.releasePointerCapture = () => undefined;
 
     // Start a resize gesture (no height in config → keep-ratio mode → height "").
-    const handle = wrapper.querySelector(".handle-bottom-right") as HTMLElement;
+    const handle = root(card).querySelector(".handle-bottom-right") as HTMLElement;
     handle.dispatchEvent(
       new PointerEvent("pointerdown", {
         pointerId: 1,
