@@ -185,16 +185,6 @@ export class PictureStudioImage extends LitElement {
   declare _hass?: HomeAssistant;
   declare editing: boolean;
   /**
-   * A fit mode the gesture imposes before the config catches up.
-   *
-   * During a resize no `setConfig` fires, so an element whose box has just
-   * gained a pixel height would still render `contain` and sit letterboxed
-   * inside the selection ring until the release flipped it to `fill`. The card
-   * pushes this for the length of the gesture and drops it at the commit, which
-   * restores the derived value. `undefined` means "read the config", which is
-   * every moment outside a gesture.
-   */
-  /**
    * The remembered shape of this picture, handed to `hui-image` for its first
    * render and **dropped the moment it has measured the picture itself**.
    *

@@ -119,7 +119,7 @@ export interface CardChannel {
    * coordinates it has.
    *
    * Optional: removed from the card in Task 2; the editor call site is cleaned
-   * up in Task 5.
+   * up in Task 3.
    */
   refit?(index: number, box: ImageBox): Position | undefined;
 }
