@@ -14,11 +14,9 @@ import {
 afterEach(cleanup);
 
 /**
- * RED verification: each of the five tests below was run against a targeted
- * break to confirm it would fail without the mechanism it guards. The first
- * four were done 2026-08-26; the fifth (east/west height freeze) was verified
- * 2026-08-31 by removing `|| free` from the `stretched` calculation in
- * `apply()` inside resize-layer.ts — see task-6-report.md for the output.
+ * RED verification: each of the four tests below was run against a targeted
+ * break to confirm it would fail without the mechanism it guards. Done
+ * 2026-08-26.
  */
 
 /**
@@ -101,44 +99,8 @@ it("stops at the background without distorting on the way", async () => {
 });
 
 /**
- * The one claim happy-dom cannot make: it has no layout, so the frozen height
- * there is the stub's stored number rather than the image's own. Only a real
- * engine can prove that an east/west drag leaves the *drawn* height where it
- * was while the width moves — which is the whole reason a side handle exists.
- *
- * Targeted break: removing `|| free` from `const stretched = state.forced ?
- * false : state.hadHeight || free` in `apply()` clears the height for side
- * handles with no stored height (stretched → false → height=""), letting the
- * browser let it track the ratio as the width grows. Measured RED: height went
- * from 80px to 110px (the 2:1 ratio applied to the new width). 2026-08-31.
- */
-it("an east/west drag keeps the drawn height while the width changes", async () => {
-  // 40% of 400px = 160px wide; 2:1 ratio -> 80px tall; no stored height (keep-ratio).
-  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 40));
-  const before = rectInLayer(card, wrapper);
-
-  const handle = wrapper.querySelector(".handle-right") as HTMLElement;
-  // Press at the right edge, vertically centred.
-  await press(card, handle, { x: before.left + before.width, y: before.top + before.height / 2 });
-  // Move 60px further right — well past the ">50px wider" threshold.
-  await move(card, handle, {
-    x: before.left + before.width + 60,
-    y: before.top + before.height / 2,
-  });
-
-  const during = rectInLayer(card, wrapper);
-  expect(during.width).toBeGreaterThan(before.width + 50);
-  expect(during.height).toBeCloseTo(before.height, 1);
-
-  await release(card, handle, {
-    x: before.left + before.width + 60,
-    y: before.top + before.height / 2,
-  });
-});
-
-/**
- * The alignment claim, which only a real layout can make: a handle must sit on
- * the line the eye follows, and that line is not the item's box.
+ * The alignment claim, which only a real layout can make: a corner handle must
+ * sit on the line the eye follows, and that line is not the item's box.
  *
  * The selection ring is an `outline` with an offset, and an outline is painted
  * OUTSIDE the border box: its centre line runs `outline-offset +
@@ -149,7 +111,7 @@ it("an east/west drag keeps the drawn height while the width changes", async () 
  * The ring's own numbers are read from the computed style rather than written
  * here, so this asserts that the two agree and not that either is 2px.
  */
-it("centres every handle on the selection ring, not on the box it surrounds", async () => {
+it("centres every corner handle on the selection ring, not on the box it surrounds", async () => {
   const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
   // Home Assistant always defines it; the harness does not, and without it the
   // whole `outline` shorthand is invalid at computed-value time and falls back
@@ -164,11 +126,6 @@ it("centres every handle on the selection ring, not on the box it surrounds", as
     const r = (wrapper.querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
-
-  expect(centre("top").y).toBeCloseTo(box.top - out, 1);
-  expect(centre("bottom").y).toBeCloseTo(box.bottom + out, 1);
-  expect(centre("left").x).toBeCloseTo(box.left - out, 1);
-  expect(centre("right").x).toBeCloseTo(box.right + out, 1);
 
   const corner = centre("top-left");
   expect(corner.x).toBeCloseTo(box.left - out, 1);

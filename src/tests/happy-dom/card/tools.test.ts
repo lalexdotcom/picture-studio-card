@@ -96,10 +96,10 @@ describe("createResizeTool", () => {
     const tool = createResizeTool(options);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
     tool.render({ element: wrapperB, index: 1 });
     expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
-    expect(wrapperB.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperB.querySelectorAll(".handle")).toHaveLength(4);
   });
 
   it("mounts nothing when there is no selection", async () => {
@@ -151,33 +151,8 @@ describe("createResizeTool", () => {
     expect(tool.hit(wrapperA)).toBeUndefined();
   });
 
-  it("mounts eight handles: four corners and four edge midpoints", () => {
+  it("mounts four corner handles, in DOM order", () => {
     const tool = createResizeTool(options);
-    tool.attach(root);
-    tool.render({ element: wrapperA, index: 0 });
-
-    expect(
-      [...wrapperA.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip),
-    ).toEqual([
-      "top-left",
-      "top-right",
-      "bottom-left",
-      "bottom-right",
-      "top",
-      "right",
-      "bottom",
-      "left",
-    ]);
-  });
-
-  it("mounts the corners alone when the ratio is forced", () => {
-    // A live camera cannot be stretched, so a side handle would be a control that
-    // cannot act — a claim the item does not honour.
-    const forced = {
-      ...options,
-      getConfig: () => ({ size: 20, camera_image: "camera.front", camera_view: "live" as const }),
-    };
-    const tool = createResizeTool(forced);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
 
@@ -186,26 +161,17 @@ describe("createResizeTool", () => {
     ).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 
-  it("remounts when the same item stops forcing its ratio", () => {
-    // `render` short-circuits on an unchanged element, so the set of grips has to
-    // be part of what it compares — otherwise leaving Live never brings the side
-    // handles back.
-    let live = true;
-    const switching = {
+  it("mounts four handles on an image, whatever its camera view", () => {
+    const { wrapperA, options } = makeBaseFixtures();
+    const tool = createResizeTool({
       ...options,
-      getConfig: () =>
-        live
-          ? { size: 20, camera_image: "camera.front", camera_view: "live" as const }
-          : { size: 20 },
-    };
-    const tool = createResizeTool(switching);
-    tool.attach(root);
+      getConfig: () => ({ size: 30, camera_image: "camera.a", camera_view: "live" }),
+    });
     tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
-
-    live = false;
-    tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    const grips = [...wrapperA.querySelectorAll(".handle")].map(
+      (h) => (h as HTMLElement).dataset.grip,
+    );
+    expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 });
 
@@ -244,7 +210,7 @@ describe("createDistortTool", () => {
     const resize = createResizeTool(options);
     const distort = createDistortTool();
     resize.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
     resize.detach();
     distort.render({ element: wrapperA, index: 0 });
     expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
@@ -252,6 +218,6 @@ describe("createDistortTool", () => {
     distort.detach();
     resize.attach(root);
     resize.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
   });
 });

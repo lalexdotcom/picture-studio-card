@@ -72,8 +72,7 @@ const setup = (options?: {
     } as DOMRect;
   };
 
-  const commits: { index: number; box: ImageBox; position?: Position }[] = [];
-  const stretches: (boolean | undefined)[] = [];
+  const commits: { index: number; size: number; position?: Position }[] = [];
 
   const controller = createResizeController({
     getHandle: (target) =>
@@ -84,8 +83,7 @@ const setup = (options?: {
     getAnchor: () => options?.anchor ?? "top-left",
     getPosition: () => options?.position ?? { left: 10, top: 10 },
     getConfig: () => config,
-    onCommit: (index, b, position) => commits.push({ index, box: b, position }),
-    onStretch: (_index, stretched) => stretches.push(stretched),
+    onCommit: (index, s, position) => commits.push({ index, size: s, position }),
   });
   controller.attach(root);
 
@@ -108,11 +106,7 @@ const setup = (options?: {
     );
   };
 
-  const key = (type: "keydown" | "keyup", shiftKey: boolean): void => {
-    window.dispatchEvent(new KeyboardEvent(type, { key: "Shift", shiftKey, bubbles: true }));
-  };
-
-  return { root, wrapper, handle, surface, commits, stretches, controller, send, key };
+  return { root, wrapper, handle, surface, commits, controller, send };
 };
 
 afterEach(() => document.body.replaceChildren());
@@ -140,76 +134,8 @@ describe("createResizeController", () => {
     h.send("pointermove", 160, 80);
     h.send("pointerup", 160, 80);
 
-    const box = h.commits[0]?.box as ImageBox;
-    // 160x80 in pixels -> 40% of 400 wide. Keep-ratio, so no height is stored.
-    expect(box.size).toBeCloseTo(40, 6);
-    expect("height" in box).toBe(false);
-  });
-
-  it("frees the ratio while SHIFT is down and writes both dimensions", () => {
-    const h = setup();
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100, { shiftKey: true });
-
-    expect(Number.parseFloat(h.wrapper.style.width)).toBeCloseTo(160, 6);
-    expect(Number.parseFloat(h.wrapper.style.height)).toBeCloseTo(70, 6);
-  });
-
-  it("re-locking clears the pixel height, so a released SHIFT commits no height", () => {
-    // The silent failure this design spent the longest on: forgetting to clear
-    // the height breaks nothing visible — it goes back to auto anyway — and
-    // freezes an item the user left in keep-ratio.
-    const h = setup();
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100, { shiftKey: true });
-    expect(h.wrapper.style.height).not.toBe("");
-
-    h.send("pointermove", 200, 100, { shiftKey: false });
-    expect(h.wrapper.style.height).toBe("");
-
-    h.send("pointerup", 200, 100, { shiftKey: false });
-    const reLockedBox = h.commits[0]?.box as ImageBox;
-    expect("height" in reLockedBox).toBe(false);
-  });
-
-  it("commits a height when SHIFT is down at the release", () => {
-    const h = setup();
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100, { shiftKey: true });
-    h.send("pointerup", 200, 100, { shiftKey: true });
-
-    const box = h.commits[0]?.box as ImageBox;
-    expect(box.height).toBeDefined();
-  });
-
-  it("rewrites an existing height even when the ratio was kept", () => {
-    // Branch 2: the item is already stretched, and that stretch is preserved by
-    // scaling both numbers rather than by leaving the height where it was.
-    const h = setup({ config: { size: 20, height: 20 } });
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 70);
-    h.send("pointerup", 200, 70);
-
-    const box = h.commits[0]?.box as ImageBox;
-    expect(box.height).toBeCloseTo(20 * 1.8, 6);
-  });
-
-  it("replays the last pointer position when SHIFT is toggled without a move", () => {
-    // No pointermove will come, so the keyboard listener is the only thing that
-    // can refresh the preview. The window is the target: under pointer capture
-    // the element has no keyboard focus.
-    const h = setup();
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100);
-    const locked = h.wrapper.style.width;
-
-    h.key("keydown", true);
-    expect(h.wrapper.style.width).not.toBe(locked);
-    expect(h.wrapper.style.height).not.toBe("");
-
-    h.key("keyup", false);
-    expect(h.wrapper.style.width).toBe(locked);
-    expect(h.wrapper.style.height).toBe("");
+    // 160x80 in pixels -> 40% of 400 wide. Keep-ratio commits only the width.
+    expect(h.commits[0]?.size).toBeCloseTo(40, 6);
   });
 
   it("stops at the surface, and one axis binding does not distort the other", () => {
@@ -234,12 +160,12 @@ describe("createResizeController", () => {
 
     h.send("pointermove", 420, 80); // back in
     // kx = 100/160 = 0.625, ky = 80/80 = 1.0 (y pointer hasn't moved).
-    // k = (0.625·25600 + 1.0·6400) / 32000 = 0.7 → size = 112.
+    // k = (0.625·25600 + 1.0·6400) / 32000 = 0.7 -> size = 112.
     expect(Number.parseFloat(h.wrapper.style.width)).toBeCloseTo(112, 6);
 
     h.send("pointermove", 560, 80); // and it cannot leave again
     // Ratchet tightened trailing to 432 (origin 320 + 112). k = 1.4 but
-    // kBounds.hi = 112/160 = 0.7 → clamped, size stays at 112.
+    // kBounds.hi = 112/160 = 0.7 -> clamped, size stays at 112.
     expect(Number.parseFloat(h.wrapper.style.width)).toBeCloseTo(112, 6);
   });
 
@@ -248,31 +174,6 @@ describe("createResizeController", () => {
     h.send("pointerdown", 120, 70);
     h.send("pointermove", 41, 31);
     expect(Number.parseFloat(h.wrapper.style.width)).toBeGreaterThanOrEqual(24);
-  });
-
-  it("under a forced ratio SHIFT is inert and no height is created", () => {
-    const h = setup({ config: { size: 20, camera_image: "camera.a", camera_view: "live" } });
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100, { shiftKey: true });
-    expect(h.wrapper.style.height).toBe("");
-
-    h.send("pointerup", 200, 100, { shiftKey: true });
-    const forcedBox = h.commits[0]?.box as ImageBox;
-    expect("height" in forcedBox).toBe(false);
-  });
-
-  it("under a forced ratio a dormant height is scaled, never dropped", () => {
-    const h = setup({
-      config: { size: 20, height: 30, camera_image: "camera.a", camera_view: "live" },
-    });
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 70);
-    h.send("pointerup", 200, 70);
-
-    const box = h.commits[0]?.box as ImageBox;
-    // Width went 80 -> 144, so k = 1.8 and the dormant height follows it.
-    expect(box.size).toBeCloseTo(36, 6);
-    expect(box.height).toBeCloseTo(54, 6);
   });
 
   it("commits nothing when the rounded percentages did not change", () => {
@@ -306,27 +207,6 @@ describe("createResizeController", () => {
     expect(h.wrapper.style.maxHeight).toBe("");
   });
 
-  it("announces the stretch so the card can push a transient fit mode", () => {
-    const h = setup();
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100, { shiftKey: true });
-    expect(h.stretches).toContain(true);
-
-    // The release leaves it agreeing with the config it just committed, rather
-    // than dropping it: the round trip takes frames, and an element reading its
-    // old config would letterbox for exactly those frames.
-    h.send("pointerup", 200, 100, { shiftKey: true });
-    expect(h.stretches.at(-1)).toBe(true);
-  });
-
-  it("drops the override when the gesture commits nothing", () => {
-    const h = setup();
-    h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 100, { shiftKey: true });
-    h.send("pointercancel", 200, 100, { shiftKey: true });
-    expect(h.stretches.at(-1)).toBeUndefined();
-  });
-
   it("ignores a press that is not on a handle", () => {
     const h = setup();
     h.send("pointerdown", 120, 70, {}, h.wrapper);
@@ -343,146 +223,15 @@ describe("createResizeController", () => {
     expect(h.wrapper.style.width).toBe(width);
   });
 
-  it("a north/south grip writes a height and leaves the width and the left edge alone", () => {
-    // Box 80x40 at (40,30) on a 400x300 surface, stored width 20 %. The pointer
-    // drags the bottom edge from y=70 down to y=130: the height must follow and
-    // NOTHING horizontal may move — not the drawn width, not the committed one,
-    // not the position.
-    const h = setup({ grip: "bottom" });
-    h.send("pointerdown", 80, 70);
-    h.send("pointermove", 200, 130);
-
-    expect(h.wrapper.style.width).toBe("80px");
-    expect(h.wrapper.style.left).toBe("40px");
-    expect(h.wrapper.style.height).toBe("100px");
-
-    h.send("pointerup", 200, 130);
-    expect(h.commits).toHaveLength(1);
-    // 100 px of a 300 px surface.
-    expect(h.commits[0]?.box).toEqual({ size: 20, height: 33.33 });
-  });
-
-  it("an east/west grip freezes the height an item did not have", () => {
-    // Stored config is keep-ratio (no height), and the stub resolves height from
-    // width at a 2:1 intrinsic ratio. Dragging the right edge must NOT let the
-    // height follow: 40 px is what the box had, 40 px is what it keeps.
-    const h = setup({ grip: "right" });
-    h.send("pointerdown", 120, 50);
-    h.send("pointermove", 200, 50);
-
-    expect(h.wrapper.style.width).toBe("160px");
-    expect(h.wrapper.style.height).toBe("40px");
-    expect(h.wrapper.getBoundingClientRect().height).toBe(40);
-
-    h.send("pointerup", 200, 50);
-    // 160 px of 400 wide, 40 px of 300 tall.
-    expect(h.commits[0]?.box).toEqual({ size: 40, height: 13.33 });
-  });
-
-  it("ignores SHIFT on a side grip: the gesture is already free", () => {
-    const h = setup({ grip: "right" });
-    h.send("pointerdown", 120, 50);
-    h.send("pointermove", 200, 50, { shiftKey: true });
-    h.send("pointerup", 200, 50, { shiftKey: true });
-
-    const held = setup({ grip: "right" });
-    held.send("pointerdown", 120, 50);
-    held.send("pointermove", 200, 50);
-    held.send("pointerup", 200, 50);
-
-    expect(h.commits[0]?.box).toEqual(held.commits[0]?.box);
-  });
-
-  it("resizes a side from the anchor under ALT, on the active axis only", () => {
-    // Centre anchor: the box grows both ways on x, and y does not move at all.
-    const h = setup({ grip: "right", anchor: "center", position: { left: 20, top: 20 } });
-    h.send("pointerdown", 120, 50);
-    h.send("pointermove", 160, 50, { altKey: true });
-
-    // Fixed point is the box's own centre, x = 80. The pointer at 160 asks for a
-    // half-width of 80, so the box is 160 wide and its left edge is at 0.
-    expect(h.wrapper.style.width).toBe("160px");
-    expect(h.wrapper.style.left).toBe("0px");
-    expect(h.wrapper.style.top).toBe("30px");
-  });
-
-  it("stops the active axis at the floor and never pushes the inert one to it", () => {
-    // A box 80 wide by 40 tall; the floor is 24. Dragging the bottom edge up past
-    // the top must stop the HEIGHT at 24 and leave the width at 80 — the floor
-    // belongs to the axis that moves.
-    const h = setup({ grip: "bottom" });
-    h.send("pointerdown", 80, 70);
-    h.send("pointermove", 80, -100);
-
-    expect(h.wrapper.style.height).toBe("24px");
-    expect(h.wrapper.style.width).toBe("80px");
-  });
-
-  it("recommits an inert axis' stored numbers rather than a pixel round trip", () => {
-    // The stored width (20.01 %) and the stubbed pixel box (80 px = exactly 20 %)
-    // deliberately disagree: a round trip through percentOfContainer would answer
-    // 20 and silently rewrite the user's number. The inert axis must not be
-    // recomputed at all.
-    const h = setup({ grip: "bottom", config: { size: 20.01 } });
-    h.send("pointerdown", 80, 70);
-    h.send("pointermove", 80, 130);
-    h.send("pointerup", 80, 130);
-
-    expect(h.commits[0]?.box.size).toBe(20.01);
-    // Nothing horizontal moved, so no position is committed at all.
-    expect(h.commits[0]?.position).toBeUndefined();
-  });
-
-  it("keeps a stored height unscaled when the vertical axis is inert", () => {
-    // A stretched item (height present) dragged by its RIGHT edge. The stored
-    // height (13.34 %) and the stubbed pixel height (40 px of 300 = 13.33 %)
-    // are made to disagree on purpose — a fixture where they agree cannot tell
-    // "recommit the stored number" from "round-trip through pixels". The corner
-    // path would scale the stored height by the width's own factor; a side grip
-    // must leave it exactly as it is, because the axis did not move.
-    const h = setup({ grip: "right", config: { size: 20, height: 13.34 } });
-    h.send("pointerdown", 120, 50);
-    h.send("pointermove", 200, 50);
-    h.send("pointerup", 200, 50);
-
-    expect(h.commits[0]?.box).toEqual({ size: 40, height: 13.34 });
-  });
-
-  it("commits nothing when a side gesture is released where it began", () => {
-    // The image is in keep-ratio (no stored height). Pressing an east/west handle
-    // freezes a pixel height; releasing without moving must NOT commit it, or an
-    // image nobody resized silently leaves keep-ratio.
-    const h = setup({ grip: "right" });
-    h.send("pointerdown", 120, 50);
-    h.send("pointermove", 120, 50);
-    h.send("pointerup", 120, 50);
-
-    expect(h.commits).toHaveLength(0);
-    // And the wrapper is back to the declarations pointerdown overwrote.
-    expect(h.wrapper.style.height).toBe("");
-  });
-
-  it("commits nothing when a corner returns to its starting point under SHIFT", () => {
+  it("commits nothing when a corner returns to its starting point", () => {
     const h = setup();
     h.send("pointerdown", 120, 70);
-    h.send("pointermove", 200, 120, { shiftKey: true });
-    h.send("pointermove", 120, 70, { shiftKey: true });
-    h.send("pointerup", 120, 70, { shiftKey: true });
+    h.send("pointermove", 200, 120);
+    h.send("pointermove", 120, 70);
+    h.send("pointerup", 120, 70);
 
     expect(h.commits).toHaveLength(0);
     expect(h.wrapper.style.height).toBe("");
-  });
-
-  it("still commits a side gesture that moved by a single stored hundredth", () => {
-    // The guard must not become a threshold: anything that changes the number
-    // actually stored is a change.
-    const h = setup({ grip: "bottom" });
-    h.send("pointerdown", 80, 70);
-    // 300 px tall surface, so 0.03 px is a hundredth of a percent.
-    h.send("pointermove", 80, 70.03);
-    h.send("pointerup", 80, 70.03);
-
-    expect(h.commits).toHaveLength(1);
   });
 });
 
