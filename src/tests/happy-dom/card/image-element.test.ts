@@ -267,7 +267,6 @@ describe("a live camera forces the fit", () => {
       camera_image: "camera.hall",
       camera_view: "live",
       size: 40,
-      height: 20,
     });
     expect((el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode).toBe(
       "contain",
@@ -329,7 +328,7 @@ describe("the cursor follows the declared action", () => {
 });
 
 test("always fits to contain, because the box always carries the picture's own ratio", async () => {
-  const el = await mount({ type: "image", image: "/a.png", size: 30, height: 12 });
+  const el = await mount({ type: "image", image: "/a.png", size: 30 });
   const huiImage = el.renderRoot.querySelector("hui-image") as HTMLElement & { fitMode?: string };
   expect(huiImage.fitMode).toBe("contain");
 });
@@ -610,7 +609,6 @@ describe("leaving Live needs a hui-image of its own", () => {
       camera_image: "camera.hallF",
       camera_view: "live",
       size: 20,
-      height: 10,
     };
     const el = await mount(live, h);
     await new Promise<void>((r) => queueMicrotask(r));

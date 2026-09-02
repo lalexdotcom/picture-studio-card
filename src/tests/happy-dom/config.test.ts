@@ -1140,15 +1140,19 @@ describe("image element", () => {
     expect(config.image).toBe("/a.png");
   });
 
-  test("round trips: a chosen box is written back", () => {
+  it("does not write a height back out, whatever the config carried", () => {
     const stored = storedConfig(
-      normalizeConfig({ type: CARD_TYPE, items: [item({ size: 40, height: 25 })] }),
+      normalizeConfig({
+        type: CARD_TYPE,
+        items: [
+          { type: "element", config: { type: "image", image: "/a.png", size: 30, height: 12 } },
+        ],
+      }),
     );
-    const raw = (stored.items as Record<string, unknown>[])[0];
-    if (!raw) throw new Error("expected an item at index 0");
-    const config = raw.config as Record<string, unknown>;
-    expect(config.size).toBe(40);
-    expect(config.height).toBe(25);
+    const item = (stored.items as Array<{ config: Record<string, unknown> }>)[0];
+    if (!item) throw new Error("expected an item at index 0");
+    expect(item.config.size).toBe(30);
+    expect(item.config.height).toBeUndefined();
   });
 
   test("round trips: an unknown key survives the commit", () => {

@@ -1398,7 +1398,7 @@ describe("patchSize", () => {
     expect(firstItem(h.last()).config).toMatchObject({ size: 42 });
   });
 
-  it("always drops a stored height, enforcing natural proportions", async () => {
+  it("normalisation drops any raw height: proportions are always natural", async () => {
     const h = await mountImage(imageConfig({ size: 20, height: 30 }));
     h.el.patchSize(0, 42);
     expect("height" in firstItem(h.last()).config).toBe(false);

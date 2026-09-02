@@ -1,6 +1,5 @@
 import { css, html, LitElement, nothing } from "lit";
 import { assertNever, type PictureItem } from "../config";
-import { ratioIsForced } from "../image-size";
 import { ANCHOR_OFFSETS, type Anchor } from "../position";
 import { localizeOwn } from "../strings";
 import type { HomeAssistant } from "../types";
@@ -176,14 +175,6 @@ export class PictureStudioToolbar extends LitElement {
   }
 
   /**
-   * The controls a tool owns, shown after a separator when that tool is active.
-   *
-   * Restoring the ratio is not a companion of the picker, it is a control *of*
-   * the resize tool — it undoes what a corner drag wrote. Saying so in the
-   * structure is what makes the rule general: a tool with no sub-tools shows
-   * neither the separator nor anything after it, so the bar stays as short as
-   * the current tool needs and no rule has to name the empty case.
-   *
    * A switch rather than a lookup, on the `assertNever` precedent config.ts
    * already sets: the day a third tool lands, this fails to compile until
    * someone decides what it owns. A default branch would silently give it none.
@@ -192,20 +183,7 @@ export class PictureStudioToolbar extends LitElement {
     const tool = this.tool ?? DEFAULT_TOOL;
     switch (tool) {
       case "resize":
-        return html`
-          <hr class="sep" />
-          <div class="sub-tools">
-            <button
-              type="button"
-              class="keep-ratio"
-              ?disabled=${!this._canRestoreRatio}
-              title=${localizeOwn(this.hass, "keep_ratio_restore")}
-              @click=${this._emitRestore}
-            >
-              <ha-icon icon="mdi:lock-reset"></ha-icon>
-            </button>
-          </div>
-        `;
+        return nothing;
       case "distort":
         return nothing;
     }
@@ -221,29 +199,6 @@ export class PictureStudioToolbar extends LitElement {
       }),
     );
   }
-
-  /**
-   * A stored height is what keep-ratio is not, so it is what there is to undo.
-   * Under a forced ratio there is nothing to restore: the height is already
-   * dormant, and the item is in keep-ratio whatever the config says.
-   */
-  private get _canRestoreRatio(): boolean {
-    const item = this.item;
-    if (item?.type !== "element" || item.config.type !== "image") return false;
-    return "height" in item.config && !ratioIsForced(item.config);
-  }
-
-  private _emitRestore = (): void => {
-    const index = this.index;
-    if (index === undefined) return;
-    this.dispatchEvent(
-      new CustomEvent("keep-ratio-restore", {
-        detail: { index },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  };
 
   static styles = css`
     :host {
@@ -311,9 +266,7 @@ export class PictureStudioToolbar extends LitElement {
       display: flex;
       align-items: center;
     }
-    /* The tools row holds two things, not three: the picker, which is one
-       segmented control, and the restore button, which is an action of its own.
-       The gap is what says so. */
+    /* The tools row holds the picker, a segmented control. */
     .tools {
       gap: var(--ha-space-2, 8px);
     }

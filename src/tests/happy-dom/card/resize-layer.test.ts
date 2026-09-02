@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { createResizeController } from "../../../card/resize-layer";
-import type { ImageBox, LiveCameraKeys } from "../../../image-size";
+import type { ImageSizing, LiveCameraKeys } from "../../../image-size";
 import type { Anchor, Position } from "../../../position";
 import type { Grip } from "../../../resize-box";
 
@@ -18,7 +18,7 @@ const setup = (options?: {
   box?: { x: number; y: number; width: number; height: number };
   /** The intrinsic ratio the stubbed image holds while height is auto. */
   intrinsic?: number;
-  config?: ImageBox & LiveCameraKeys;
+  config?: ImageSizing & LiveCameraKeys;
   anchor?: Anchor;
   position?: Position;
   grip?: Grip;

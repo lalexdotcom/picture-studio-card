@@ -160,15 +160,6 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
     this._commit({ ...config, items });
   }
 
-  /**
-   * The resize gesture's single commit.
-   *
-   * `height` is rebuilt rather than spread: the key's *absence* is the
-   * keep-ratio mode, and `{ ...config, height: undefined }` would leave a key
-   * present with a value that is not a number — which `normalizeImageSize`
-   * discards on the next read and `"height" in config` reads as present in the
-   * meantime.
-   */
   patchSize(index: number, size: number, position?: Position): void {
     const config = this._config;
     if (!config) return;
@@ -179,8 +170,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
     // committing an unchanged config: a no-op commit still rebuilds the card.
     if (target?.type !== "element" || target.config.type !== "image") return;
 
-    const { height: _dropped, ...rest } = target.config;
-    const next: ImageElementConfig = { ...rest, size };
+    const next: ImageElementConfig = { ...target.config, size };
     const items = config.items.map((item, i): PictureItem => {
       // The type guard on `item.type` narrows from the union before the spread,
       // so TypeScript can confirm the result is still a valid ElementItem.

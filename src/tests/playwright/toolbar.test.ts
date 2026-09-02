@@ -228,4 +228,3 @@ it("dismisses the anchor picker without letting the click through", async () => 
   expect(pickerOpen(card)).toBe(false);
   expect(countClicksOn(card, ".root")).toBe(clicksBefore);
 });
-

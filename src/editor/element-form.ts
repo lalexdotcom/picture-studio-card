@@ -69,7 +69,6 @@ export const elementFormLabel = (
   if (name === "chrome_padding") return localizeOwn(hass, "chrome_padding");
   if (name === "chrome_theme") return themeModeTitle(localize);
   if (name === "size") return localizeOwn(hass, "size");
-  if (name === "height") return localizeOwn(hass, "height");
   // Two fields whose ui.panel.lovelace.editor.card.generic.<name> key does not
   // exist, so the fallthrough put the raw key on screen. Home Assistant has both
   // under the entity badge, which is the editor this form mirrors.

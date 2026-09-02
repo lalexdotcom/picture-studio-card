@@ -1,4 +1,4 @@
-import { type ImageBox, imageSizeStyle, type LiveCameraKeys } from "../image-size";
+import { type ImageSizing, imageSizeStyle, type LiveCameraKeys } from "../image-size";
 import {
   type Anchor,
   type AxisBounds,
@@ -35,7 +35,7 @@ export interface ResizeOptions {
   getSurface(): HTMLElement | null;
   getAnchor(index: number): Anchor;
   getPosition(index: number): Position;
-  getConfig(index: number): (ImageBox & LiveCameraKeys) | undefined;
+  getConfig(index: number): (ImageSizing & LiveCameraKeys) | undefined;
   onCommit(index: number, size: number, position?: Position): void;
 }
 
@@ -414,12 +414,12 @@ export const createResizeController = (options: ResizeOptions) => {
     // geometry is identical, so there is no flash, and a commit that Home
     // Assistant coalesces would otherwise leave raw pixels on screen.
     const style = positionStyle(position, s.anchor);
-    const drawn = imageSizeStyle({ size: width });
+    const drawn = imageSizeStyle(width);
     s.hit.element.style.left = style.left;
     s.hit.element.style.top = style.top;
     s.hit.element.style.transform = style.transform;
     s.hit.element.style.width = drawn.width;
-    s.hit.element.style.height = drawn.height;
+    s.hit.element.style.height = "";
     s.hit.element.style.maxHeight = drawn.maxHeight;
 
     options.onCommit(s.hit.index, width, moved ? position : undefined);

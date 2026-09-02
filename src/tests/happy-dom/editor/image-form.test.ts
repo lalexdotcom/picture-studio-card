@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "@rstest/core";
 import { ELEMENT_FORM_TAG, type ImageElementConfig } from "../../../config";
-import { PICTURE_ENTITY } from "../../../editor/form-schemas";
 import { PictureStudioElementForm } from "../../../editor/element-form";
+import { PICTURE_ENTITY } from "../../../editor/form-schemas";
 import { imageForm } from "../../../editor/image-form";
 import type { HomeAssistant } from "../../../types";
 
@@ -88,14 +88,6 @@ describe("imageForm.fromFormData", () => {
   it("keeps the stored size when the field comes back empty", () => {
     const next = imageForm.fromFormData({ type: "image", image: "/a.png", size: 30 }, { size: 0 });
     expect(next.size).toBe(30);
-  });
-
-  it("drops a stored height rather than carrying it forward", () => {
-    const next = imageForm.fromFormData(
-      { type: "image", image: "/a.png", size: 30, height: 12 },
-      { size: 30 },
-    );
-    expect((next as unknown as Record<string, unknown>).height).toBeUndefined();
   });
 });
 

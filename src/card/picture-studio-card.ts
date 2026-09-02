@@ -1148,7 +1148,7 @@ export class PictureStudioCard extends LitElement {
       // against — and inventing one would add a second channel saying what the
       // config already says.
       if (item.type === "element" && item.config.type === "image") {
-        const style = imageSizeStyle(item.config);
+        const style = imageSizeStyle(item.config.size);
         wrapper.style.width = style.width;
         wrapper.style.height = "";
         wrapper.style.maxHeight = "100%";

@@ -88,7 +88,6 @@ export const imageForm: KindForm<ImageElementConfig> = {
       else out[k] = v;
     }
 
-    delete out.height;
     return { ...out, size } as ImageElementConfig;
   },
 
