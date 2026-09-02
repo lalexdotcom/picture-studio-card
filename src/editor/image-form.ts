@@ -102,10 +102,16 @@ export const imageForm: KindForm<ImageElementConfig> = {
     // NOT clamp: a stored size above 100 still renders and round-trips, because
     // clamping on the way out would rewrite the YAML of someone who wanted an
     // image that overflows its background. A value above 100 in storage is
-    // accepted; the slider will sit at its maximum while the readout shows the
-    // real value. Verify this in HA before changing anything here: if merely
-    // opening the form writes 100 back into the config, that is a real defect.
-    const boxSchema = [
+    // accepted; the slider sits at its maximum while the text field beside it
+    // shows the real value, which contradicts itself but loses nothing.
+    //
+    // Read out of HA frontend build 20260729.6, so it does not have to be
+    // reasoned about again: the slider dispatches `change` from five places,
+    // every one a pointer-drag stop callback or the key handler, and from no
+    // lifecycle hook. `ha-selector-number` wires its handler to that event
+    // alone, so merely opening the form dispatches nothing, `fromFormData` is
+    // never called, and a stored 150 survives untouched.
+    const sizeSchema = [
       {
         name: "size",
         selector: { number: { min: 1, max: 100, step: 0.5, unit_of_measurement: "%" } },
@@ -158,7 +164,7 @@ export const imageForm: KindForm<ImageElementConfig> = {
           <ha-form
             .hass=${hass}
             .data=${data}
-            .schema=${boxSchema}
+            .schema=${sizeSchema}
             .computeLabel=${label}
             .computeHelper=${helper}
             @value-changed=${valueChanged}
