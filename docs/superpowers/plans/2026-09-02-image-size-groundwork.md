@@ -8,7 +8,9 @@
 
 **Tech Stack:** TypeScript, Lit 3, rstest (happy-dom + Playwright/Chromium projects), Biome, pnpm.
 
-**Spec:** `docs/superpowers/specs/2026-09-01-image-distortion-design.md` — §1.1, §3, §4, §5.1, §9.1, §10. This plan implements the groundwork only; `corners` and everything that reads it belong to the second plan.
+**Spec:** `docs/superpowers/specs/2026-09-01-image-size-design.md`. That file was cut back on 2026-09-02 to describe only what shipped, so its section numbers no longer match the ones this plan cited; the distortion gets a fresh spec of its own.
+
+> **Task 8 was executed and then reverted.** It moved the resize handles out of each item's wrapper into a single `.handles` node, to fix an item later in the DOM painting over the selected item's handles. That defect was derived from document order and was already prevented by `.editing .item.selected { z-index: 1 }`, which predates this line — nobody checked the stylesheet. The move cost two regressions a user found in minutes, and the handles are children again, positioned by CSS. The task text below is left as it was written: it is the record of what was done, not a description of the code. See `mem:picture-studio/1.6.0-handoff`.
 
 ## Global Constraints
 
