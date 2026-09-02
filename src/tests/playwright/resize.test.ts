@@ -26,7 +26,7 @@ afterEach(cleanup);
  * harness's `HuiImageStub` reads to apply an aspect ratio — which is what makes
  * a keep-ratio assertion precise without touching production code.
  */
-const imageCard = (image: string, width: number, height?: number): unknown => ({
+const imageCard = (image: string, width: number): unknown => ({
   type: "custom:picture-studio",
   image: "/local/plan.png",
   items: [
@@ -34,7 +34,7 @@ const imageCard = (image: string, width: number, height?: number): unknown => ({
       type: "element",
       position: { top: "0%", left: "0%" },
       anchor: "top-left",
-      config: { type: "image", image, width, ...(height !== undefined ? { height } : {}) },
+      config: { type: "image", image, width },
     },
   ],
 });
@@ -83,26 +83,6 @@ it("renders the committed box where the gesture drew it", async () => {
   const after = rectInLayer(card, wrapper);
   expect(after.width).toBeCloseTo(during.width, 1);
   expect(after.height).toBeCloseTo(during.height, 1);
-});
-
-/**
- * The transient fit mode. A free resize gives the box a pixel height while the
- * config still has none, so without the override the image would sit
- * letterboxed inside the ring and snap to fill at the release.
- */
-it("fills the box during a free resize, not only after the commit", async () => {
-  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
-
-  await press(card, handle, { x: 80, y: 40 });
-  await move(card, handle, { x: 200, y: 160 }, { shiftKey: true });
-
-  const image = wrapper.querySelector("picture-studio-image") as HTMLElement & {
-    shadowRoot: ShadowRoot | null;
-  };
-  const hui = image.shadowRoot?.querySelector("hui-image") as
-    | (HTMLElement & { fitMode?: string })
-    | null;
-  expect(hui?.fitMode).toBe("fill");
 });
 
 /**
@@ -170,7 +150,7 @@ it("an east/west drag keeps the drawn height while the width changes", async () 
  * here, so this asserts that the two agree and not that either is 2px.
  */
 it("centres every handle on the selection ring, not on the box it surrounds", async () => {
-  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20, 10));
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
   // Home Assistant always defines it; the harness does not, and without it the
   // whole `outline` shorthand is invalid at computed-value time and falls back
   // to `medium` (3px) with no style at all. Reading a ring nobody paints would

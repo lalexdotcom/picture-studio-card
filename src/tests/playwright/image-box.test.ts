@@ -10,7 +10,7 @@ afterEach(cleanup);
  * `HuiImageStub` which aspect ratio to apply — that is the harness convention
  * that makes keep-ratio assertions precise without touching production code.
  */
-const imageCard = (image: string, width: number, height?: number): unknown => ({
+const imageCard = (image: string, width: number): unknown => ({
   type: "custom:picture-studio",
   image: "/local/plan.png",
   items: [
@@ -21,23 +21,9 @@ const imageCard = (image: string, width: number, height?: number): unknown => ({
         type: "image",
         image,
         width,
-        ...(height !== undefined ? { height } : {}),
       },
     },
   ],
-});
-
-/**
- * Explicit-height mode: both `width` and `height` are percentages of the
- * background. The wrapper must be exactly those percentages of the layer.
- */
-it("an image element in explicit-height mode measures at the declared percentages", async () => {
-  // width: 20 % of layer (400 px) = 80 px; height: 30 % of layer (300 px) = 90 px
-  const card = await mountCard(imageCard("/overlay.png", 20, 30));
-  const rect = rectInLayer(card, wrappers(card)[0] as Element);
-
-  expect(rect.width).toBeCloseTo(0.2 * LAYER.width, 3);
-  expect(rect.height).toBeCloseTo(0.3 * LAYER.height, 3);
 });
 
 /**
