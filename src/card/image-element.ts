@@ -3,7 +3,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { type ImageElementConfig, imagePath } from "../config";
 import { IMAGE_KIND, withDefaultActions } from "../element-kinds";
 import { hassRenderChanged } from "../has-changed";
-import { effectiveBox, ratioIsForced } from "../image-size";
+import { ratioIsForced } from "../image-size";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import type { HomeAssistant } from "../types";
 import { bindActions, isClickable, relayActions } from "./item-actions";
@@ -178,7 +178,6 @@ export class PictureStudioImage extends LitElement {
     _config: { state: true },
     _hass: { state: true },
     editing: { type: Boolean },
-    stretch: { type: Boolean },
     _ratioHint: { state: true },
   };
 
@@ -195,8 +194,6 @@ export class PictureStudioImage extends LitElement {
    * restores the derived value. `undefined` means "read the config", which is
    * every moment outside a gesture.
    */
-  declare stretch: boolean | undefined;
-
   /**
    * The remembered shape of this picture, handed to `hui-image` for its first
    * render and **dropped the moment it has measured the picture itself**.
@@ -306,7 +303,7 @@ export class PictureStudioImage extends LitElement {
         .stateFilter=${config.state_filter}
         .filter=${config.filter}
         .darkModeFilter=${config.dark_mode_filter}
-        .fitMode=${(this.stretch ?? effectiveBox(config).height !== undefined) ? "fill" : "contain"}
+        .fitMode=${"contain"}
         .aspectRatio=${this._ratioHint}
       ></hui-image>
     `,
@@ -319,22 +316,11 @@ export class PictureStudioImage extends LitElement {
    * paint. Taken in `updated` it would arrive one frame after the frame it
    * exists to fill.
    *
-   * **Only in keep-ratio mode**, and that is not a refinement — it is the same
-   * rule that makes `aspect_ratio` the one background key an image element must
-   * not take. A ratio, remembered or configured, makes `hui-image` build its
-   * `.ratio` container — `height: 0` plus a padding box — which defeats the
-   * height the card imposes. Measured in a real Home Assistant: a camera item
-   * at width 39 / height 14 opened with the remembered `"375x257"` and drew its
-   * picture 241 px tall inside a 145 px frame. A forced ratio (a live camera)
-   * has no height to defeat, which is why the question is asked of
-   * `effectiveBox` and not of the stored config.
+   * There is no imposed height left for a `.ratio` container to defeat.
    */
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has("_config") && this._config) {
-      this._ratioHint =
-        effectiveBox(this._config).height === undefined
-          ? recallRatio(pictureKey(this._config))
-          : undefined;
+      this._ratioHint = recallRatio(pictureKey(this._config));
     }
   }
 

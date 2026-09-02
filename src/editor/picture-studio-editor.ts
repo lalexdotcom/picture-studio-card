@@ -541,7 +541,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
   private _measureImageHeight = (): number | undefined =>
     this._editingIndex === undefined
       ? undefined
-      : activeCard()?.measureImageHeight(this._editingIndex);
+      : activeCard()?.measureImageHeight?.(this._editingIndex);
 
   private _elementChanged = (ev: CustomEvent<{ element: ElementConfig }>): void => {
     ev.stopPropagation();
@@ -565,7 +565,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
       previous.config.type === "image" &&
       next.type === "image" &&
       mustHoldTopLeft(previous.config, next)
-        ? activeCard()?.refit(index, effectiveBox(next))
+        ? activeCard()?.refit?.(index, effectiveBox(next))
         : undefined;
 
     this._commit({

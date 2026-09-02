@@ -106,8 +106,11 @@ export interface CardChannel {
    * The item's wrapper height as a percentage of the layer's height, rounded
    * to two decimal places. Undefined when it cannot measure — no wrapper, or a
    * zero-height layer — exactly as `reanchor` and `viewportTop` do.
+   *
+   * Optional: removed from the card in Task 2; the editor call site is cleaned
+   * up in Task 3.
    */
-  measureImageHeight(index: number): number | undefined;
+  measureImageHeight?(index: number): number | undefined;
   /**
    * The item's coordinates re-expressed so that `box` does not move its
    * top-left, for an edit that changed the drawn box without asking for that
@@ -115,11 +118,10 @@ export interface CardChannel {
    * `reanchor` and `measureImageHeight` answer, and the caller then keeps the
    * coordinates it has.
    *
-   * The box is the **effective** one, what `effectiveBox` draws rather than
-   * what the config stores: a live camera's height is dropped for rendering
-   * only, which is precisely the case this exists for.
+   * Optional: removed from the card in Task 2; the editor call site is cleaned
+   * up in Task 5.
    */
-  refit(index: number, box: ImageBox): Position | undefined;
+  refit?(index: number, box: ImageBox): Position | undefined;
 }
 
 const editors = new Set<EditorChannel>();

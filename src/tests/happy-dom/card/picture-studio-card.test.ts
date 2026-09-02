@@ -1222,47 +1222,6 @@ describe("the toolbar", () => {
     expect(card.renderRoot.querySelector(TOOLBAR_TAG)).not.toBeNull();
   });
 
-  it("keep-ratio-restore omits the height key, never sets it to undefined", async () => {
-    const card = await mountCard({
-      type: CARD_TYPE,
-      image: "/bg.png",
-      items: [
-        {
-          type: "element",
-          position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", size: 40, height: 25 },
-        },
-      ],
-    });
-    let recorded: { index: number; box: Record<string, unknown> } | undefined;
-    releaseEditor = registerEditor({
-      patchPosition: () => {},
-      patchBox: (index, box) => {
-        recorded = { index, box: box as unknown as Record<string, unknown> };
-      },
-      patchAnchor: () => {},
-      select: () => {},
-      selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
-    });
-    card.preview = true;
-    await flush();
-    const toolbar = card.renderRoot.querySelector(TOOLBAR_TAG) as HTMLElement;
-    toolbar.dispatchEvent(
-      new CustomEvent("keep-ratio-restore", {
-        detail: { index: 0 },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-    expect(recorded).toBeDefined();
-    if (recorded === undefined) return; // narrow so the assertions below need no !
-    expect(recorded.index).toBe(0);
-    // The key must be absent — `"height" in box` is the predicate every reader
-    // uses. `{ height: undefined }` would pass the value check and break the mode.
-    expect("height" in recorded.box).toBe(false);
-  });
 });
 
 describe("the header", () => {
@@ -1432,24 +1391,6 @@ describe("image items", () => {
     expect(wrapper.style.width).toBe("40%");
     expect(wrapper.style.height).toBe("");
     expect(wrapper.style.maxHeight).toBe("100%");
-  });
-
-  it("an explicit height is written and releases the clamp", async () => {
-    const card = await mountCard({
-      type: CARD_TYPE,
-      image: "/bg.png",
-      items: [
-        {
-          type: "element",
-          position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", size: 40, height: 25 },
-        },
-      ],
-    });
-    const wrapper = card.renderRoot.querySelector(".item.element") as HTMLElement;
-    expect(wrapper.style.width).toBe("40%");
-    expect(wrapper.style.height).toBe("25%");
-    expect(wrapper.style.maxHeight).toBe("");
   });
 
   it("a live camera is drawn in keep-ratio, whatever height the config carries", async () => {

@@ -158,19 +158,6 @@ describe("imageSource", () => {
 });
 
 describe("rendering", () => {
-  test("keep-ratio asks hui-image to contain; an explicit height asks it to fill", async () => {
-    const kept = await mount({ type: "image", size: 40, image: "/a.png" });
-    expect(kept.renderRoot.querySelector("hui-image")).toBeTruthy();
-    expect(
-      (kept.renderRoot.querySelector("hui-image") as unknown as { fitMode?: string }).fitMode,
-    ).toBe("contain");
-
-    const sized = await mount({ type: "image", size: 40, height: 25, image: "/a.png" });
-    expect(
-      (sized.renderRoot.querySelector("hui-image") as unknown as { fitMode?: string }).fitMode,
-    ).toBe("fill");
-  });
-
   test("every hui-image key is forwarded", async () => {
     const el = await mount({
       type: "image",
@@ -341,33 +328,10 @@ describe("the cursor follows the declared action", () => {
   });
 });
 
-test("the gesture's stretch overrides the fit mode the config implies", async () => {
-  // During a resize no setConfig fires, so an element whose box has just gained
-  // a pixel height would still render `contain` and letterbox inside the
-  // selection ring until the release.
-  const el = await mount({ type: "image", size: 40, image: "/a.png" });
-  const fit = () => (el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode;
-  expect(fit()).toBe("contain");
-
-  el.stretch = true;
-  await el.updateComplete;
-  expect(fit()).toBe("fill");
-
-  el.stretch = undefined;
-  await el.updateComplete;
-  expect(fit()).toBe("contain");
-});
-
-test("a false stretch overrides a config that would fill", async () => {
-  // `?? ` and not `||`: false is a value here, not an absence.
-  const el = await mount({ type: "image", size: 40, height: 25, image: "/a.png" });
-  expect((el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode).toBe("fill");
-
-  el.stretch = false;
-  await el.updateComplete;
-  expect((el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode).toBe(
-    "contain",
-  );
+test("always fits to contain, because the box always carries the picture's own ratio", async () => {
+  const el = await mount({ type: "image", image: "/a.png", size: 30, height: 12 });
+  const huiImage = el.renderRoot.querySelector("hui-image") as HTMLElement & { fitMode?: string };
+  expect(huiImage.fitMode).toBe("contain");
 });
 
 describe("the kind's default action", () => {
@@ -449,8 +413,8 @@ describe("live camera ratio correction", () => {
     const container = hui.shadowRoot?.querySelector(".container") as HTMLElement;
     container.style.paddingBottom = "75%";
 
-    // Trigger another call to updated() via a reactive property change.
-    el.stretch = true;
+    // Trigger another call to updated() via an explicit re-render request.
+    el.requestUpdate();
     await el.updateComplete;
     await new Promise<void>((r) => queueMicrotask(r));
 
@@ -726,33 +690,6 @@ describe("the remembered ratio reaches the first render", () => {
     await el.updateComplete;
 
     // Back to hui-image's own answer: nothing of ours is imposed any more.
-    expect(container.style.paddingBottom).toBe("56.25%");
-  });
-
-  test("a stretched item gets no hint at all", async () => {
-    // The hint imposes a ratio, and an imposed ratio makes hui-image build its
-    // `.ratio` container — `height: 0` plus a padding box, which defeats the
-    // height the card imposes. That is the very reason `aspect_ratio` is the one
-    // background key an image element must not take, and it applies to a
-    // remembered shape exactly as it applies to a configured one.
-    //
-    // Measured in a real Home Assistant: a camera item at width 39 / height 14
-    // opened with `aspectRatio: "375x257"` — the shape of the thumbnail HA had
-    // served — and drew its picture 241 px tall inside a 145 px frame.
-    resetRatioMemory();
-    captureRatio("camera:camera.hallH", settled(375, 257));
-
-    const el = await mount({
-      type: "image",
-      camera_image: "camera.hallH",
-      size: 39,
-      height: 14,
-    });
-    const container = el.renderRoot
-      .querySelector("hui-image")
-      ?.shadowRoot?.querySelector(".container") as HTMLElement;
-
-    // hui-image's own answer, so the height the card imposes is what decides.
     expect(container.style.paddingBottom).toBe("56.25%");
   });
 
