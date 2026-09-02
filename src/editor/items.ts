@@ -49,7 +49,7 @@ export const replaceConfig = (
         if (item.type === "unknown") return item;
         // The coordinates travel with the config, in one write, when the caller
         // could work out where the item has to sit to stay put — the same
-        // arrangement `setAnchor` makes, and for the same reason `patchBox`
+        // arrangement `setAnchor` makes, and for the same reason `patchSize`
         // states: two commits would render the new box against the old
         // coordinates for a frame.
         return { ...item, ...(position ? { position } : {}), config } as PictureItem;

@@ -5,7 +5,7 @@ import type {
   StateLabelConfig,
 } from "./config";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "./element-size";
-import { DEFAULT_IMAGE_WIDTH } from "./image-box";
+import { DEFAULT_IMAGE_SIZE } from "./image-size";
 import type { ElementActions } from "./types";
 
 /**
@@ -14,7 +14,7 @@ import type { ElementActions } from "./types";
  *
  * It lives at the root rather than under `editor/` because both sides read it
  * and neither may import the other — `card/` never imports `editor/`, and the
- * reverse holds too. `image-box.ts` and its `ratioIsForced` are the precedent.
+ * reverse holds too. `image-size.ts` and its `ratioIsForced` are the precedent.
  *
  * Three places read it, and they must never disagree:
  *
@@ -41,11 +41,11 @@ export interface ElementKind<C extends ElementConfig> {
    */
   defaultActions?: ElementActions;
   /**
-   * Whether a corner handle can size this kind. The image alone: its `width` and
-   * `height` are percentages of the background, while an icon and a label size
-   * themselves through `ElementSize` — `clamp(min px, ratio cqw, max px)`, which
-   * is not a box, and which a handle would have to pick one of three numbers
-   * from. That is a different design.
+   * Whether a corner handle can size this kind. The image alone: its `size` is a
+   * percentage of the background width, while an icon and a label size themselves
+   * through `ElementSize` — `clamp(min px, ratio cqw, max px)`, which is not a
+   * box, and which a handle would have to pick one of three numbers from. That is
+   * a different design.
    */
   resizable?: true;
 }
@@ -69,7 +69,7 @@ export const IMAGE_KIND: ElementKind<ImageElementConfig> = {
   // No image: an image element with no source draws nothing at all, unlike a
   // state-icon, which gets HA's own missing-entity marker. The element's dashed
   // placeholder is what makes this state selectable and draggable.
-  stub: () => ({ type: "image", width: DEFAULT_IMAGE_WIDTH }),
+  stub: () => ({ type: "image", size: DEFAULT_IMAGE_SIZE }),
   /**
    * The one kind that does not delegate. An icon or a label always draws an
    * entity, so Home Assistant's more-info default is honest for them; a picture

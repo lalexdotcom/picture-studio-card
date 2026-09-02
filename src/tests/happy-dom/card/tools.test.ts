@@ -37,7 +37,7 @@ function makeBaseFixtures() {
     getSurface: () => surface,
     getAnchor: () => "top-left",
     getPosition: () => ({ left: 10, top: 10 }),
-    getConfig: (index) => (index === 0 || index === 1 ? { width: 20 } : undefined),
+    getConfig: (index) => (index === 0 || index === 1 ? { size: 20 } : undefined),
     onCommit: () => {},
   };
 
@@ -62,8 +62,9 @@ describe("createResizeTool", () => {
 
   /**
    * Fires the synthetic pointer sequence that starts a resize gesture on the
-   * named corner handle of a wrapper.  The wrapper and its surface must already
-   * be in the DOM and the tool must already be attached to `root`.
+   * named corner handle. The handle is found inside `wrapper` because handles
+   * are CSS-positioned children of the wrapper. The wrapper and its surface
+   * must already be in the DOM and the tool must already be attached to `root`.
    */
   const startGestureOn = (wrapper: HTMLElement, corner: string): void => {
     wrapper.getBoundingClientRect = () =>
@@ -92,14 +93,15 @@ describe("createResizeTool", () => {
     );
   };
 
-  it("mounts handles on the selected wrapper and nowhere else", async () => {
+  it("mounts handles inside the wrapper for the selected item, and nowhere else", async () => {
     const tool = createResizeTool(options);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
+    expect(wrapperB.querySelectorAll(".handle")).toHaveLength(0);
     tool.render({ element: wrapperB, index: 1 });
     expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
-    expect(wrapperB.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperB.querySelectorAll(".handle")).toHaveLength(4);
   });
 
   it("mounts nothing when there is no selection", async () => {
@@ -133,7 +135,7 @@ describe("createResizeTool", () => {
     const before = Array.from(wrapperA.querySelectorAll(".handle")) as HTMLElement[];
     startGestureOn(wrapperA, "bottom-right");
     // Without the gesture guard, render(undefined) would call unmount() and
-    // strip the handles from wrapperA. The guard must prevent that.
+    // strip the handles from the wrapper. The guard must prevent that.
     tool.render(undefined);
     const after = Array.from(wrapperA.querySelectorAll(".handle")) as HTMLElement[];
     expect(after).toHaveLength(before.length);
@@ -151,33 +153,8 @@ describe("createResizeTool", () => {
     expect(tool.hit(wrapperA)).toBeUndefined();
   });
 
-  it("mounts eight handles: four corners and four edge midpoints", () => {
+  it("mounts four corner handles, in DOM order", () => {
     const tool = createResizeTool(options);
-    tool.attach(root);
-    tool.render({ element: wrapperA, index: 0 });
-
-    expect(
-      [...wrapperA.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip),
-    ).toEqual([
-      "top-left",
-      "top-right",
-      "bottom-left",
-      "bottom-right",
-      "top",
-      "right",
-      "bottom",
-      "left",
-    ]);
-  });
-
-  it("mounts the corners alone when the ratio is forced", () => {
-    // A live camera cannot be stretched, so a side handle would be a control that
-    // cannot act — a claim the item does not honour.
-    const forced = {
-      ...options,
-      getConfig: () => ({ width: 20, camera_image: "camera.front", camera_view: "live" as const }),
-    };
-    const tool = createResizeTool(forced);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
 
@@ -186,26 +163,27 @@ describe("createResizeTool", () => {
     ).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 
-  it("remounts when the same item stops forcing its ratio", () => {
-    // `render` short-circuits on an unchanged element, so the set of grips has to
-    // be part of what it compares — otherwise leaving Live never brings the side
-    // handles back.
-    let live = true;
-    const switching = {
-      ...options,
-      getConfig: () =>
-        live
-          ? { width: 20, camera_image: "camera.front", camera_view: "live" as const }
-          : { width: 20 },
-    };
-    const tool = createResizeTool(switching);
+  it("resolves a hit through closest('.item'), because handles live inside the wrapper", () => {
+    const tool = createResizeTool(options);
     tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
+    const handle = wrapperA.querySelector(".handle-top-left") as HTMLElement;
+    // The handle IS inside the wrapper; closest(".item") must find it.
+    // This is the regression guard: if handles are ever moved outside .item,
+    // this assertion makes the breakage visible rather than silent.
+    expect(handle.closest(".item")).toBe(wrapperA);
+    expect(tool.hit(handle)).toEqual({ element: wrapperA, index: 0, grip: "top-left" });
+  });
 
-    live = false;
-    tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+  it("mounts four handles on an image, whatever its camera view", () => {
+    const { wrapperA: wa, options: opts } = makeBaseFixtures();
+    const tool = createResizeTool({
+      ...opts,
+      getConfig: () => ({ size: 30, camera_image: "camera.a", camera_view: "live" }),
+    });
+    tool.render({ element: wa, index: 0 });
+    const grips = [...wa.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip);
+    expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 });
 
@@ -244,7 +222,7 @@ describe("createDistortTool", () => {
     const resize = createResizeTool(options);
     const distort = createDistortTool();
     resize.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
     resize.detach();
     distort.render({ element: wrapperA, index: 0 });
     expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
@@ -252,6 +230,6 @@ describe("createDistortTool", () => {
     distort.detach();
     resize.attach(root);
     resize.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(8);
+    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(4);
   });
 });

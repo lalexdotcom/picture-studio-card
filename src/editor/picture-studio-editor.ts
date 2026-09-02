@@ -21,7 +21,7 @@ import {
   type PictureStudioConfig,
   storedConfig,
 } from "../config";
-import { effectiveBox, type ImageBox, mustHoldTopLeft } from "../image-box";
+
 import type { Anchor, Position } from "../position";
 import { localizeOwn } from "../strings";
 import type { BadgeConfig, HomeAssistant, VisibilityCondition } from "../types";
@@ -160,16 +160,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
     this._commit({ ...config, items });
   }
 
-  /**
-   * The resize gesture's single commit.
-   *
-   * `height` is rebuilt rather than spread: the key's *absence* is the
-   * keep-ratio mode, and `{ ...config, height: undefined }` would leave a key
-   * present with a value that is not a number — which `normalizeImageBox`
-   * discards on the next read and `"height" in config` reads as present in the
-   * meantime.
-   */
-  patchBox(index: number, box: ImageBox, position?: Position): void {
+  patchSize(index: number, size: number, position?: Position): void {
     const config = this._config;
     if (!config) return;
     const target = config.items[index];
@@ -179,12 +170,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
     // committing an unchanged config: a no-op commit still rebuilds the card.
     if (target?.type !== "element" || target.config.type !== "image") return;
 
-    const { height: _dropped, ...rest } = target.config;
-    const next: ImageElementConfig = {
-      ...rest,
-      width: box.width,
-      ...(box.height === undefined ? {} : { height: box.height }),
-    };
+    const next: ImageElementConfig = { ...target.config, size };
     const items = config.items.map((item, i): PictureItem => {
       // The type guard on `item.type` narrows from the union before the spread,
       // so TypeScript can confirm the result is still a valid ElementItem.
@@ -527,50 +513,16 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
     });
   };
 
-  /**
-   * A field rather than an arrow built in `render()`: `element-form` declares
-   * `measureImageHeight` as a reactive property, so a fresh function each render
-   * marks it changed and re-renders the form on every `hass` publication —
-   * neither element carries a `shouldUpdate`. The number it replaced compared by
-   * value and absorbed those ticks.
-   *
-   * Being a field costs nothing here: `this._editingIndex` and `activeCard()`
-   * are still read when it is *called*, which is the whole point of passing a
-   * function instead of a measurement.
-   */
-  private _measureImageHeight = (): number | undefined =>
-    this._editingIndex === undefined
-      ? undefined
-      : activeCard()?.measureImageHeight(this._editingIndex);
-
   private _elementChanged = (ev: CustomEvent<{ element: ElementConfig }>): void => {
     ev.stopPropagation();
     const config = this._config;
     const index = this._editingIndex;
     if (!config || index === undefined) return;
     const next = ev.detail.element;
-    const previous = config.items[index];
-
-    // An edit that resized the item without asking for that size has to hold
-    // its top-left — the rule the resize gesture already follows, since without
-    // ALT a corner drag holds the corner opposite the grabbed one and ignores
-    // the anchor. `mustHoldTopLeft` is what tells that apart from a width the
-    // user typed, which keeps growing the box around the anchor.
-    //
-    // Asked *before* writing, for the reason `patchAnchor` states: Home
-    // Assistant rebuilds the card element on every config change, so after the
-    // commit there is no "before" left anywhere to measure against.
-    const position =
-      previous?.type === "element" &&
-      previous.config.type === "image" &&
-      next.type === "image" &&
-      mustHoldTopLeft(previous.config, next)
-        ? activeCard()?.refit(index, effectiveBox(next))
-        : undefined;
 
     this._commit({
       ...config,
-      items: replaceConfig(config.items, index, next, position),
+      items: replaceConfig(config.items, index, next),
     });
   };
 
@@ -723,7 +675,6 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
                 .element=${editing.config}
                 .anchor=${editing.anchor}
                 .visibility=${editing.visibility}
-                .measureImageHeight=${this._measureImageHeight}
                 @element-changed=${this._elementChanged}
                 @anchor-changed=${this._anchorChanged}
                 @visibility-changed=${this._visibilityChanged}

@@ -1,4 +1,3 @@
-import { ratioIsForced } from "../../image-box";
 import type { Grip } from "../../resize-box";
 import { createResizeController, type ResizeHit, type ResizeOptions } from "../resize-layer";
 import type { Tool, ToolTarget } from "./tool";
@@ -6,15 +5,8 @@ import type { Tool, ToolTarget } from "./tool";
 /** The four corners, in DOM order. */
 const CORNER_GRIPS: Grip[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
-/**
- * The four edge midpoints, which resize one axis freely.
- *
- * Absent under a forced ratio: SHIFT is already inert there, so a side handle
- * would be a control that cannot act — a claim the item does not honour, and
- * a picture has nowhere to put the explanation the form's disabled checkbox
- * gets to carry.
- */
-const SIDE_GRIPS: Grip[] = ["top", "right", "bottom", "left"];
+// An image always keeps its natural proportions, so a handle that changes one
+// axis alone has nothing to express. Corners only.
 
 /**
  * `getHandle` is NOT part of what the card hands over: the tool owns the hit
@@ -46,31 +38,40 @@ const hit = (target: EventTarget | null): ResizeHit | undefined => {
  * The corner-resize tool: it owns its handle nodes, its hit test and its
  * gesture.
  *
- * The handles used to be built once per resizable item in `_createChild` and
- * shown by CSS on the selected one, guarding against two hazards named in a
- * comment there: the wrapper's box, and DOM churn under the pointer. Neither
- * reaches this code, and both facts are structural rather than circumstantial.
- * The handles are `position: absolute`, so mounting one cannot move the
- * `getBoundingClientRect()` both controllers read; and pointer capture is taken
- * on the WRAPPER — `hit.element` is `handle.closest(".item")` — so removing a
- * handle never touches the node holding it, and the hit is resolved once at
- * `pointerdown` and kept in the gesture's state.
+ * Handles are `position: absolute` children of the selected wrapper, positioned
+ * by the `.handle-<grip>` CSS rules using `--psc-handle-outset`. This replaces
+ * an earlier design where they lived in a shared `.handles` node above every
+ * wrapper in the DOM — a design that fixed the real but minor paint-order defect
+ * (a later item painting over the selected item's handles) at the cost of two
+ * live regressions: handles that never followed the item because `position()`
+ * was computed once at mount, and handles that jumped to the top-left of the
+ * card when the card rebuilt on every commit and `_stashForSuccessor` detached
+ * the wrappers, leaving the rect all zeros. The CSS design fixes both at once:
+ * layout does the positioning in the same frame the gesture writes its pixels,
+ * with nothing to measure and no fallback that can lie.
  *
- * The gesture guard below is a belt, not the argument: it covers the one case
- * the structure does not, a selection changing mid-gesture from two fingers —
- * one dragging on the picture, one tapping a row in the editor's list.
+ * The paint-order defect is real: a later item can paint over the selected
+ * item's handles. It is addressed instead with `z-index: 1` on the selected
+ * wrapper — cheap, and named in the CSS with a comment explaining the trade.
+ *
+ * Pointer capture is taken on the WRAPPER — `hit.element` is
+ * `handle.closest(".item")` — so unmounting a handle never touches the node
+ * holding the capture, and the hit is resolved once at `pointerdown` and kept
+ * in the gesture's state.
+ *
+ * The gesture guard inside `render` is a belt, not the argument: it covers the
+ * one case the structure does not, a selection changing mid-gesture from two
+ * fingers — one dragging on the picture, one tapping a row in the editor's list.
  */
 export const createResizeTool = (options: ResizeToolOptions): Tool => {
   const controller = createResizeController({ ...options, getHandle: (t) => hit(t) });
   let mounted: HTMLElement | undefined;
-  let mountedKey: string | undefined;
 
   const unmount = (): void => {
     mounted?.querySelectorAll(".handle").forEach((node) => {
       node.remove();
     });
     mounted = undefined;
-    mountedKey = undefined;
   };
 
   return {
@@ -79,23 +80,16 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     render(target: ToolTarget | undefined): void {
       if (controller.resizingIndex() !== undefined) return;
       const config = target ? options.getConfig(target.index) : undefined;
-      const grips =
-        config && !ratioIsForced(config) ? [...CORNER_GRIPS, ...SIDE_GRIPS] : CORNER_GRIPS;
-      const key = grips.join(" ");
-      // The set of grips is part of what identifies what is mounted, not only
-      // the element: an item that stops forcing its ratio keeps the same
-      // wrapper, and comparing elements alone would never bring the sides back.
-      if (mounted === target?.element && mountedKey === key) return;
+      if (mounted === target?.element) return;
       unmount();
       if (!target || !config) return;
-      for (const grip of grips) {
+      for (const grip of CORNER_GRIPS) {
         const handle = document.createElement("div");
         handle.className = `handle handle-${grip}`;
         handle.dataset.grip = grip;
         target.element.append(handle);
       }
       mounted = target.element;
-      mountedKey = key;
     },
 
     attach: controller.attach,

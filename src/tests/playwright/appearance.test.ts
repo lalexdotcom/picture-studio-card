@@ -4,7 +4,7 @@ import { EDITOR_TAG, ICON_TAG, type StateIconConfig, VISIBILITY_SECTION_TAG } fr
 import { PictureStudioEditor } from "../../editor/picture-studio-editor";
 import { PictureStudioVisibilitySection } from "../../editor/visibility-section";
 import type { HomeAssistant } from "../../types";
-import { attach, cleanup } from "./harness";
+import { attach, cleanup, flush, mountCard, wrappers } from "./harness";
 
 afterEach(cleanup);
 
@@ -206,4 +206,18 @@ describe("the count pill, in both shadow roots", () => {
     // And it is not the flat declaration the mix is supposed to override.
     expect(Math.abs(mixed - flatFallback)).toBeGreaterThan(0.005);
   });
+});
+
+it("gives a clickable item a pointer from the card, and never grows an image", async () => {
+  const card = await mountCard({
+    type: "custom:picture-studio",
+    image: "/bg.png",
+    items: [{ type: "element", config: { type: "image", image: "/a.png", size: 30 } }],
+  });
+  const wrapper = wrappers(card)[0] as HTMLElement;
+  const image = wrapper.firstElementChild as HTMLElement;
+  image.setAttribute("clickable", "");
+  await flush();
+  expect(getComputedStyle(wrapper).cursor).toBe("pointer");
+  expect(getComputedStyle(image).transform).toBe("none");
 });

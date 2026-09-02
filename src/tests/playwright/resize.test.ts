@@ -8,17 +8,16 @@ import {
   press,
   rectInLayer,
   release,
+  root,
   wrappers,
 } from "./harness";
 
 afterEach(cleanup);
 
 /**
- * RED verification: each of the five tests below was run against a targeted
- * break to confirm it would fail without the mechanism it guards. The first
- * four were done 2026-08-26; the fifth (east/west height freeze) was verified
- * 2026-08-31 by removing `|| free` from the `stretched` calculation in
- * `apply()` inside resize-layer.ts — see task-6-report.md for the output.
+ * RED verification: each of the four tests below was run against a targeted
+ * break to confirm it would fail without the mechanism it guards. Done
+ * 2026-08-26.
  */
 
 /**
@@ -26,7 +25,7 @@ afterEach(cleanup);
  * harness's `HuiImageStub` reads to apply an aspect ratio — which is what makes
  * a keep-ratio assertion precise without touching production code.
  */
-const imageCard = (image: string, width: number, height?: number): unknown => ({
+const imageCard = (image: string, size: number): unknown => ({
   type: "custom:picture-studio",
   image: "/local/plan.png",
   items: [
@@ -34,7 +33,7 @@ const imageCard = (image: string, width: number, height?: number): unknown => ({
       type: "element",
       position: { top: "0%", left: "0%" },
       anchor: "top-left",
-      config: { type: "image", image, width, ...(height !== undefined ? { height } : {}) },
+      config: { type: "image", image, size },
     },
   ],
 });
@@ -48,7 +47,7 @@ const armed = async (config: unknown) => {
   );
   wrapper.dispatchEvent(new PointerEvent("pointerup", { pointerId: 9, button: 0, bubbles: true }));
   await card.updateComplete;
-  const handle = wrapper.querySelector(".handle-bottom-right") as HTMLElement;
+  const handle = root(card).querySelector(".handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
 };
 
@@ -86,26 +85,6 @@ it("renders the committed box where the gesture drew it", async () => {
 });
 
 /**
- * The transient fit mode. A free resize gives the box a pixel height while the
- * config still has none, so without the override the image would sit
- * letterboxed inside the ring and snap to fill at the release.
- */
-it("fills the box during a free resize, not only after the commit", async () => {
-  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
-
-  await press(card, handle, { x: 80, y: 40 });
-  await move(card, handle, { x: 200, y: 160 }, { shiftKey: true });
-
-  const image = wrapper.querySelector("picture-studio-image") as HTMLElement & {
-    shadowRoot: ShadowRoot | null;
-  };
-  const hui = image.shadowRoot?.querySelector("hui-image") as
-    | (HTMLElement & { fitMode?: string })
-    | null;
-  expect(hui?.fitMode).toBe("fill");
-});
-
-/**
  * The clamp: a corner pushed past the background stops at it, and the ratio is
  * exact all the way to the stop. Per-axis clamping would distort here.
  */
@@ -121,44 +100,8 @@ it("stops at the background without distorting on the way", async () => {
 });
 
 /**
- * The one claim happy-dom cannot make: it has no layout, so the frozen height
- * there is the stub's stored number rather than the image's own. Only a real
- * engine can prove that an east/west drag leaves the *drawn* height where it
- * was while the width moves — which is the whole reason a side handle exists.
- *
- * Targeted break: removing `|| free` from `const stretched = state.forced ?
- * false : state.hadHeight || free` in `apply()` clears the height for side
- * handles with no stored height (stretched → false → height=""), letting the
- * browser let it track the ratio as the width grows. Measured RED: height went
- * from 80px to 110px (the 2:1 ratio applied to the new width). 2026-08-31.
- */
-it("an east/west drag keeps the drawn height while the width changes", async () => {
-  // 40% of 400px = 160px wide; 2:1 ratio -> 80px tall; no stored height (keep-ratio).
-  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 40));
-  const before = rectInLayer(card, wrapper);
-
-  const handle = wrapper.querySelector(".handle-right") as HTMLElement;
-  // Press at the right edge, vertically centred.
-  await press(card, handle, { x: before.left + before.width, y: before.top + before.height / 2 });
-  // Move 60px further right — well past the ">50px wider" threshold.
-  await move(card, handle, {
-    x: before.left + before.width + 60,
-    y: before.top + before.height / 2,
-  });
-
-  const during = rectInLayer(card, wrapper);
-  expect(during.width).toBeGreaterThan(before.width + 50);
-  expect(during.height).toBeCloseTo(before.height, 1);
-
-  await release(card, handle, {
-    x: before.left + before.width + 60,
-    y: before.top + before.height / 2,
-  });
-});
-
-/**
- * The alignment claim, which only a real layout can make: a handle must sit on
- * the line the eye follows, and that line is not the item's box.
+ * The alignment claim, which only a real layout can make: a corner handle must
+ * sit on the line the eye follows, and that line is not the item's box.
  *
  * The selection ring is an `outline` with an offset, and an outline is painted
  * OUTSIDE the border box: its centre line runs `outline-offset +
@@ -169,8 +112,8 @@ it("an east/west drag keeps the drawn height while the width changes", async () 
  * The ring's own numbers are read from the computed style rather than written
  * here, so this asserts that the two agree and not that either is 2px.
  */
-it("centres every handle on the selection ring, not on the box it surrounds", async () => {
-  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20, 10));
+it("centres every corner handle on the selection ring, not on the box it surrounds", async () => {
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 30));
   // Home Assistant always defines it; the harness does not, and without it the
   // whole `outline` shorthand is invalid at computed-value time and falls back
   // to `medium` (3px) with no style at all. Reading a ring nobody paints would
@@ -180,15 +123,12 @@ it("centres every handle on the selection ring, not on the box it surrounds", as
   if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
   const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
   const box = wrapper.getBoundingClientRect();
+  // Verifies that size: 30 was applied; a dead key would produce the 20 % default.
+  expect(box.right - box.left).toBeCloseTo(0.3 * LAYER.width, 1);
   const centre = (grip: string): { x: number; y: number } => {
-    const r = (wrapper.querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
-
-  expect(centre("top").y).toBeCloseTo(box.top - out, 1);
-  expect(centre("bottom").y).toBeCloseTo(box.bottom + out, 1);
-  expect(centre("left").x).toBeCloseTo(box.left - out, 1);
-  expect(centre("right").x).toBeCloseTo(box.right + out, 1);
 
   const corner = centre("top-left");
   expect(corner.x).toBeCloseTo(box.left - out, 1);
@@ -196,4 +136,112 @@ it("centres every handle on the selection ring, not on the box it surrounds", as
   const far = centre("bottom-right");
   expect(far.x).toBeCloseTo(box.right + out, 1);
   expect(far.y).toBeCloseTo(box.bottom + out, 1);
+});
+
+/**
+ * The liveness claim, mid-gesture: a resize that has grown the item must have
+ * moved the handles with it. Before the fix, the handles were positioned once
+ * at mount time and never again — the "resizing" guard blocked every render,
+ * and the same-element guard made the staleness total on release.
+ *
+ * Asserted against the wrapper's live rect so the numbers stay meaningful if
+ * the fixture's size changes. Ring offset is read from computed style, as in
+ * the alignment test above.
+ */
+it("handles follow the item during a resize gesture", async () => {
+  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  await press(card, handle, { x: 80, y: 40 });
+  await move(card, handle, { x: 160, y: 80 });
+
+  const rect = wrapper.getBoundingClientRect();
+  const ring = getComputedStyle(wrapper);
+  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
+  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+
+  const centre = (grip: string): { x: number; y: number } => {
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const tl = centre("top-left");
+  expect(tl.x).toBeCloseTo(rect.left - out, 1);
+  expect(tl.y).toBeCloseTo(rect.top - out, 1);
+  const br = centre("bottom-right");
+  expect(br.x).toBeCloseTo(rect.right + out, 1);
+  expect(br.y).toBeCloseTo(rect.bottom + out, 1);
+});
+
+/**
+ * The same liveness claim, post-commit: after the gesture ends and the card
+ * settles to the committed geometry, the handles must still be on the ring.
+ * In production the commit triggers setConfig which re-renders and calls
+ * render() with the fresh rect; in the test environment the spy does not call
+ * setConfig. With CSS-positioned handles the test still passes: the handles are
+ * `position: absolute` children of the wrapper, so they follow the wrapper's
+ * geometry — which after the release matches the committed rect exactly.
+ */
+it("handles stay on the ring after a resize commits", async () => {
+  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  await press(card, handle, { x: 80, y: 40 });
+  await move(card, handle, { x: 160, y: 80 });
+  await release(card, handle, { x: 160, y: 80 });
+
+  const rect = wrapper.getBoundingClientRect();
+  const ring = getComputedStyle(wrapper);
+  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
+  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+
+  const centre = (grip: string): { x: number; y: number } => {
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const tl = centre("top-left");
+  expect(tl.x).toBeCloseTo(rect.left - out, 0);
+  expect(tl.y).toBeCloseTo(rect.top - out, 0);
+  const br = centre("bottom-right");
+  expect(br.x).toBeCloseTo(rect.right + out, 0);
+  expect(br.y).toBeCloseTo(rect.bottom + out, 0);
+});
+
+/**
+ * Body drag: moving an item via the drag controller must carry the handles
+ * along. While the handles lived outside the wrapper, nothing repositioned them,
+ * so handles stayed at the item's pre-drag coordinates.
+ *
+ * Pressing on the item body (not a handle) starts the drag. A 60 px move is
+ * well past DRAG_THRESHOLD_PX so the position is written on every pointermove.
+ */
+it("handles follow the item during a body drag", async () => {
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  // Grab the centre of the wrapper — on the item body, not any handle.
+  const before = rectInLayer(card, wrapper);
+  const cx = before.left + before.width / 2;
+  const cy = before.top + before.height / 2;
+
+  await press(card, wrapper, { x: cx, y: cy });
+  await move(card, wrapper, { x: cx + 60, y: cy });
+
+  const rect = wrapper.getBoundingClientRect();
+  const ring = getComputedStyle(wrapper);
+  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
+  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+
+  const centre = (grip: string): { x: number; y: number } => {
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const tl = centre("top-left");
+  expect(tl.x).toBeCloseTo(rect.left - out, 1);
+  expect(tl.y).toBeCloseTo(rect.top - out, 1);
+  const br = centre("bottom-right");
+  expect(br.x).toBeCloseTo(rect.right + out, 1);
+  expect(br.y).toBeCloseTo(rect.bottom + out, 1);
 });

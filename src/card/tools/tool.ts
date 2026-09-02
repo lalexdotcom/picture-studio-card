@@ -19,7 +19,12 @@ export interface ToolTarget {
  */
 export interface Tool {
   readonly id: ToolId;
-  /** Reconciles handles and state from fresh config. Inert during its own gesture. */
+  /**
+   * Reconciles handles with the current selection and positions them on the
+   * item's current box. Mounting is skipped during a live gesture to avoid DOM
+   * churn under a captured pointer; positioning always happens so handles track
+   * the item in real time.
+   */
   render(target: ToolTarget | undefined): void;
   attach(root: HTMLElement): void;
   detach(): void;

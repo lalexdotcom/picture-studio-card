@@ -118,7 +118,7 @@ describe("a real change", () => {
     let selected: number | undefined = 1;
     const editor: EditorChannel = {
       patchPosition: () => {},
-      patchBox: () => {},
+      patchSize: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => selected,
@@ -155,7 +155,7 @@ describe("the active tool survives a card rebuild", () => {
     let currentTool = "resize";
     const editor: EditorChannel = {
       patchPosition: () => {},
-      patchBox: () => {},
+      patchSize: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -243,6 +243,24 @@ describe("mixed item families", () => {
   });
 });
 
+describe("DOM naming", () => {
+  it("names the layer for what it holds and the wrapper for what it carries", async () => {
+    const card = await mountCard({
+      type: CARD_TYPE,
+      image: "/bg.png",
+      items: [
+        { type: "element", config: { type: "image", image: "/a.png", size: 30 } },
+        { type: "element", config: { type: "state-icon", entity: "light.a" } },
+      ],
+    });
+    expect(card.renderRoot.querySelector(".items")).not.toBeNull();
+    expect(card.renderRoot.querySelector(".layer")).toBeNull();
+    const [first, second] = wrappers(card);
+    expect(first?.className).toBe("item element image");
+    expect(second?.className).toBe("item element icon");
+  });
+});
+
 describe("element tag routing", () => {
   it("mounts the label tag for a state-label item", async () => {
     const card = await mountCard({
@@ -291,7 +309,7 @@ describe("visibility probes", () => {
 
   const EDITOR_STUB: EditorChannel = {
     patchPosition: () => {},
-    patchBox: () => {},
+    patchSize: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
@@ -414,7 +432,7 @@ describe("the condition marker", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchSize: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -507,7 +525,7 @@ describe("editing flag on element rebuild", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchSize: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -664,7 +682,7 @@ describe("hui-error-badge display in editing mode", () => {
       card.preview = true;
       releaseEditor = registerEditor({
         patchPosition: () => {},
-        patchBox: () => {},
+        patchSize: () => {},
         patchAnchor: () => {},
         select: () => {},
         selectedIndex: () => undefined,
@@ -1201,7 +1219,7 @@ describe("the toolbar", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchSize: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -1220,48 +1238,6 @@ describe("the toolbar", () => {
     const card = await mountCard({ type: CARD_TYPE, items: [] });
     await edit(card);
     expect(card.renderRoot.querySelector(TOOLBAR_TAG)).not.toBeNull();
-  });
-
-  it("keep-ratio-restore omits the height key, never sets it to undefined", async () => {
-    const card = await mountCard({
-      type: CARD_TYPE,
-      image: "/bg.png",
-      items: [
-        {
-          type: "element",
-          position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", width: 40, height: 25 },
-        },
-      ],
-    });
-    let recorded: { index: number; box: Record<string, unknown> } | undefined;
-    releaseEditor = registerEditor({
-      patchPosition: () => {},
-      patchBox: (index, box) => {
-        recorded = { index, box: box as unknown as Record<string, unknown> };
-      },
-      patchAnchor: () => {},
-      select: () => {},
-      selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
-    });
-    card.preview = true;
-    await flush();
-    const toolbar = card.renderRoot.querySelector(TOOLBAR_TAG) as HTMLElement;
-    toolbar.dispatchEvent(
-      new CustomEvent("keep-ratio-restore", {
-        detail: { index: 0 },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-    expect(recorded).toBeDefined();
-    if (recorded === undefined) return; // narrow so the assertions below need no !
-    expect(recorded.index).toBe(0);
-    // The key must be absent — `"height" in box` is the predicate every reader
-    // uses. `{ height: undefined }` would pass the value check and break the mode.
-    expect("height" in recorded.box).toBe(false);
   });
 });
 
@@ -1303,7 +1279,7 @@ describe("the header", () => {
 describe("the preview reserves the height of the one it replaces", () => {
   const editorChannel = (): EditorChannel => ({
     patchPosition: () => {},
-    patchBox: () => {},
+    patchSize: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
@@ -1424,7 +1400,7 @@ describe("image items", () => {
         {
           type: "element",
           position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", width: 40 },
+          config: { type: "image", image: "/a.png", size: 40 },
         },
       ],
     });
@@ -1432,24 +1408,6 @@ describe("image items", () => {
     expect(wrapper.style.width).toBe("40%");
     expect(wrapper.style.height).toBe("");
     expect(wrapper.style.maxHeight).toBe("100%");
-  });
-
-  it("an explicit height is written and releases the clamp", async () => {
-    const card = await mountCard({
-      type: CARD_TYPE,
-      image: "/bg.png",
-      items: [
-        {
-          type: "element",
-          position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", width: 40, height: 25 },
-        },
-      ],
-    });
-    const wrapper = card.renderRoot.querySelector(".item.element") as HTMLElement;
-    expect(wrapper.style.width).toBe("40%");
-    expect(wrapper.style.height).toBe("25%");
-    expect(wrapper.style.maxHeight).toBe("");
   });
 
   it("a live camera is drawn in keep-ratio, whatever height the config carries", async () => {
@@ -1469,7 +1427,7 @@ describe("image items", () => {
             type: "image",
             camera_image: "camera.hall",
             camera_view: "live",
-            width: 40,
+            size: 40,
             height: 20,
           },
         },
@@ -1543,7 +1501,7 @@ describe("resize handles", () => {
       {
         type: "element",
         position: { top: "10%", left: "10%" },
-        config: { type: "image", width: 20, image: "/a.png" },
+        config: { type: "image", size: 20, image: "/a.png" },
       },
       {
         type: "element",
@@ -1562,7 +1520,7 @@ describe("resize handles", () => {
     let selected: number | undefined = 0;
     releaseEditor = registerEditor({
       patchPosition: () => undefined,
-      patchBox: (index, box) => boxes.push({ index, box }),
+      patchSize: (index, box) => boxes.push({ index, box }),
       patchAnchor: () => undefined,
       select: (index) => {
         selected = index;
@@ -1580,35 +1538,30 @@ describe("resize handles", () => {
     return { card, boxes, selections };
   };
 
-  it("builds eight handles on the image and none on the icon", async () => {
+  it("builds four corner handles on the image and none on the icon", async () => {
     const { card } = await editing();
     const [image, icon] = wrappers(card);
-    expect(image?.querySelectorAll(".handle")).toHaveLength(8);
+    // Handles are CSS-positioned children of the selected image wrapper.
+    expect(image?.querySelectorAll(".handle")).toHaveLength(4);
+    // The icon (index 1) is not resizable; its wrapper has no handles.
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
   });
 
   it("names each handle's grip, which is what the hit test reads", async () => {
     const { card } = await editing();
-    const grips = [...(wrappers(card)[0]?.querySelectorAll(".handle") ?? [])].map(
+    const [image] = wrappers(card);
+    const grips = [...(image?.querySelectorAll(".handle") ?? [])].map(
       (h) => (h as HTMLElement).dataset.grip,
     );
-    expect(grips).toEqual([
-      "top-left",
-      "top-right",
-      "bottom-left",
-      "bottom-right",
-      "top",
-      "right",
-      "bottom",
-      "left",
-    ]);
+    expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 
   it("shows them only on the selected item: mounted by JS, not CSS display-toggle", async () => {
     // Old strategy: .handle { display:none } toggled to display:block via
-    // .editing .item.selected > .handle. New strategy: the tool mounts nodes
-    // only on the selected wrapper, so the CSS neither hides nor shows them —
-    // position:absolute is what keeps mounting one from shifting the wrapper's box.
+    // .editing .item.selected > .handle. Current strategy: the tool mounts
+    // handles into the selected wrapper only — so the CSS neither hides nor
+    // shows them, and position:absolute keeps mounting one from shifting any
+    // wrapper's box.
     const rules = cssRules(PictureStudioCard.styles);
     expect(rules.get(".handle")).toMatch("position: absolute");
     expect(rules.get(".editing .item.selected > .handle")).toBeUndefined();
@@ -1618,7 +1571,7 @@ describe("resize handles", () => {
     // Without `isHandle`, the press would resolve to no wrapper — and a press on
     // no wrapper is the deselect, so grabbing a handle would close the form.
     const { card, selections } = await editing();
-    const handle = wrappers(card)[0]?.querySelector(".handle-top-left") as HTMLElement;
+    const handle = root(card).querySelector(".handle-top-left") as HTMLElement;
     handle.setPointerCapture = () => undefined;
     handle.releasePointerCapture = () => undefined;
     const send = (type: string) =>
@@ -1639,7 +1592,7 @@ describe("resize handles", () => {
           type: "element",
           position: { top: "10%", left: "10%" },
           visibility: [{ condition: "state", entity: "light.a", state: "on" }],
-          config: { type: "image", width: 20, image: "/a.png" },
+          config: { type: "image", size: 20, image: "/a.png" },
         },
       ],
     });
@@ -1648,7 +1601,7 @@ describe("resize handles", () => {
     expect(wrapper.classList.contains("marker-bottom-right")).toBe(true);
 
     // Stub layout so the resize controller's pointerdown can start a gesture.
-    const layer = root(card).querySelector(".layer") as HTMLElement;
+    const layer = root(card).querySelector(".items") as HTMLElement;
     layer.getBoundingClientRect = () =>
       ({
         left: 0,
@@ -1676,7 +1629,7 @@ describe("resize handles", () => {
     wrapper.setPointerCapture = () => undefined;
     wrapper.releasePointerCapture = () => undefined;
 
-    const handle = wrapper.querySelector(".handle-top-left") as HTMLElement;
+    const handle = root(card).querySelector(".handle-top-left") as HTMLElement;
     handle.dispatchEvent(
       new PointerEvent("pointerdown", {
         pointerId: 1,
@@ -1719,7 +1672,7 @@ describe("resize handles", () => {
     const wrapper = wrappers(card)[0] as HTMLElement;
 
     // Stub layout so onPointerDown can set up gesture state.
-    const layer = root(card).querySelector(".layer") as HTMLElement;
+    const layer = root(card).querySelector(".items") as HTMLElement;
     layer.getBoundingClientRect = () =>
       ({
         left: 0,
@@ -1748,7 +1701,7 @@ describe("resize handles", () => {
     wrapper.releasePointerCapture = () => undefined;
 
     // Start a resize gesture (no height in config → keep-ratio mode → height "").
-    const handle = wrapper.querySelector(".handle-bottom-right") as HTMLElement;
+    const handle = root(card).querySelector(".handle-bottom-right") as HTMLElement;
     handle.dispatchEvent(
       new PointerEvent("pointerdown", {
         pointerId: 1,

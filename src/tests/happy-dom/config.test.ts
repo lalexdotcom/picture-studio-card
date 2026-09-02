@@ -18,7 +18,7 @@ import {
   stubConfig,
 } from "../../config";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE, type ElementSize } from "../../element-size";
-import { DEFAULT_IMAGE_WIDTH } from "../../image-box";
+import { DEFAULT_IMAGE_SIZE } from "../../image-size";
 
 const itemAt = (config: PictureStudioConfig, index: number): PictureItem => {
   const item = config.items[index];
@@ -1114,7 +1114,7 @@ describe("image element", () => {
     const element = itemAt(config, 0);
     expect(element.type).toBe("element");
     if (element.type !== "element" || element.config.type !== "image") throw new Error("shape");
-    expect(element.config.width).toBe(DEFAULT_IMAGE_WIDTH);
+    expect(element.config.size).toBe(DEFAULT_IMAGE_SIZE);
     expect(element.config).not.toHaveProperty("height");
     expect(element.config.filter).toBe("blur(2px)");
     expect(element.config.state_image).toEqual({ on: "/b.png" });
@@ -1135,20 +1135,24 @@ describe("image element", () => {
     const raw = (stored.items as Record<string, unknown>[])[0];
     if (!raw) throw new Error("expected an item at index 0");
     const config = raw.config as Record<string, unknown>;
-    expect(config).not.toHaveProperty("width");
+    expect(config).not.toHaveProperty("size");
     expect(config).not.toHaveProperty("height");
     expect(config.image).toBe("/a.png");
   });
 
-  test("round trips: a chosen box is written back", () => {
+  it("does not write a height back out, whatever the config carried", () => {
     const stored = storedConfig(
-      normalizeConfig({ type: CARD_TYPE, items: [item({ width: 40, height: 25 })] }),
+      normalizeConfig({
+        type: CARD_TYPE,
+        items: [
+          { type: "element", config: { type: "image", image: "/a.png", size: 30, height: 12 } },
+        ],
+      }),
     );
-    const raw = (stored.items as Record<string, unknown>[])[0];
-    if (!raw) throw new Error("expected an item at index 0");
-    const config = raw.config as Record<string, unknown>;
-    expect(config.width).toBe(40);
-    expect(config.height).toBe(25);
+    const item = (stored.items as Array<{ config: Record<string, unknown> }>)[0];
+    if (!item) throw new Error("expected an item at index 0");
+    expect(item.config.size).toBe(30);
+    expect(item.config.height).toBeUndefined();
   });
 
   test("round trips: an unknown key survives the commit", () => {

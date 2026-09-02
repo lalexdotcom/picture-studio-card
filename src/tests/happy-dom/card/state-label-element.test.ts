@@ -186,8 +186,8 @@ describe("actions", () => {
 
 describe("the shared interaction block", () => {
   it("is part of the label's styles, exactly as it is part of the icon's", () => {
+    // The cursor lives in the card (.item:has(> [clickable])), not here.
     const rules = cssRules(PictureStudioStateLabel.styles);
-    expect(rules.get(":host([clickable])")).toContain("cursor: pointer");
     expect(rules.get(":host([chrome]) .chrome::after")).toContain("var(--psc-item-color");
     expect(rules.get(":host([clickable]:not([chrome]):hover)")).toContain("scale(1.08)");
   });

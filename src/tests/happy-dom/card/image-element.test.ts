@@ -116,12 +116,12 @@ afterEach(() => {
 
 describe("imageSource", () => {
   test("a plain path passes through", () => {
-    expect(imageSource({ type: "image", width: 20, image: "/a.png" }, hass())).toBe("/a.png");
+    expect(imageSource({ type: "image", size: 20, image: "/a.png" }, hass())).toBe("/a.png");
   });
 
   test("a media selector object is unwrapped, like the background's", () => {
     expect(
-      imageSource({ type: "image", width: 20, image: { media_content_id: "/b.png" } }, hass()),
+      imageSource({ type: "image", size: 20, image: { media_content_id: "/b.png" } }, hass()),
     ).toBe("/b.png");
   });
 
@@ -133,16 +133,14 @@ describe("imageSource", () => {
         attributes: { access_token: "T" },
       },
     });
-    expect(imageSource({ type: "image", width: 20, image_entity: "image.door" }, h)).toBe(
+    expect(imageSource({ type: "image", size: 20, image_entity: "image.door" }, h)).toBe(
       "/api/image_proxy/image.door?token=T&state=2026-08-24",
     );
   });
 
   test("no token, no image — Home Assistant's own answer, mirrored", () => {
     const h = hass({ "image.door": { entity_id: "image.door", state: "x", attributes: {} } });
-    expect(
-      imageSource({ type: "image", width: 20, image_entity: "image.door" }, h),
-    ).toBeUndefined();
+    expect(imageSource({ type: "image", size: 20, image_entity: "image.door" }, h)).toBeUndefined();
   });
 
   test("image_entity wins over image, as hui-image-element resolves it", () => {
@@ -154,29 +152,16 @@ describe("imageSource", () => {
       },
     });
     expect(
-      imageSource({ type: "image", width: 20, image: "/a.png", image_entity: "image.door" }, h),
+      imageSource({ type: "image", size: 20, image: "/a.png", image_entity: "image.door" }, h),
     ).toBe("/api/image_proxy/image.door?token=T&state=s");
   });
 });
 
 describe("rendering", () => {
-  test("keep-ratio asks hui-image to contain; an explicit height asks it to fill", async () => {
-    const kept = await mount({ type: "image", width: 40, image: "/a.png" });
-    expect(kept.renderRoot.querySelector("hui-image")).toBeTruthy();
-    expect(
-      (kept.renderRoot.querySelector("hui-image") as unknown as { fitMode?: string }).fitMode,
-    ).toBe("contain");
-
-    const sized = await mount({ type: "image", width: 40, height: 25, image: "/a.png" });
-    expect(
-      (sized.renderRoot.querySelector("hui-image") as unknown as { fitMode?: string }).fitMode,
-    ).toBe("fill");
-  });
-
   test("every hui-image key is forwarded", async () => {
     const el = await mount({
       type: "image",
-      width: 40,
+      size: 40,
       image: "/a.png",
       dark_mode_image: "/dark.png",
       camera_image: "camera.front",
@@ -202,12 +187,12 @@ describe("rendering", () => {
   });
 
   test("the clickable attribute follows the config", async () => {
-    const inert = await mount({ type: "image", width: 40, image: "/a.png" });
+    const inert = await mount({ type: "image", size: 40, image: "/a.png" });
     expect(inert.hasAttribute("clickable")).toBe(false);
 
     const live = await mount({
       type: "image",
-      width: 40,
+      size: 40,
       image: "/a.png",
       tap_action: { action: "more-info" },
     });
@@ -229,7 +214,7 @@ describe("rendering", () => {
       "sensor.temp": { entity_id: "sensor.temp", state: "25", attributes: {} },
     });
     const el = await mount(
-      { type: "image", width: 40, image_entity: "image.door", entity: "sensor.temp" },
+      { type: "image", size: 40, image_entity: "image.door", entity: "sensor.temp" },
       h1,
     );
     const img = el.renderRoot.querySelector("hui-image") as unknown as Record<string, unknown>;
@@ -251,7 +236,7 @@ describe("rendering", () => {
   test("an action event is relayed as hass-action carrying the config", async () => {
     const config: ImageElementConfig = {
       type: "image",
-      width: 40,
+      size: 40,
       image: "/a.png",
       tap_action: { action: "more-info" },
     };
@@ -274,15 +259,14 @@ describe("rendering", () => {
 });
 
 describe("a live camera forces the fit", () => {
-  test("contain, even with a height in the config", async () => {
-    // The card draws such an item in keep-ratio; the element has to agree, or
-    // the two would disagree about the same fact. Both read `effectiveBox`.
+  test("contain, even when the config carries no height at all", async () => {
+    // A live camera is always in forced keep-ratio; the element's fitMode must
+    // agree with what the card renders, or they disagree about the same item.
     const el = await mount({
       type: "image",
       camera_image: "camera.hall",
       camera_view: "live",
-      width: 40,
-      height: 20,
+      size: 40,
     });
     expect((el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode).toBe(
       "contain",
@@ -309,27 +293,27 @@ const clickable = async (config: ImageElementConfig): Promise<boolean> =>
 
 describe("the cursor follows the declared action", () => {
   test("a picture nobody gave an action to is inert", async () => {
-    expect(await clickable({ type: "image", width: 20, image: "/a.png" })).toBe(false);
-    expect(await clickable({ type: "image", width: 20 })).toBe(false);
+    expect(await clickable({ type: "image", size: 20, image: "/a.png" })).toBe(false);
+    expect(await clickable({ type: "image", size: 20 })).toBe(false);
   });
 
   test("a subject is not an action — a camera picture waits to be asked", async () => {
-    expect(await clickable({ type: "image", width: 20, entity: "light.a" })).toBe(false);
-    expect(await clickable({ type: "image", width: 20, camera_image: "camera.a" })).toBe(false);
-    expect(await clickable({ type: "image", width: 20, image_entity: "image.a" })).toBe(false);
+    expect(await clickable({ type: "image", size: 20, entity: "light.a" })).toBe(false);
+    expect(await clickable({ type: "image", size: 20, camera_image: "camera.a" })).toBe(false);
+    expect(await clickable({ type: "image", size: 20, image_entity: "image.a" })).toBe(false);
   });
 
   test("an explicit action makes it clickable, subject or none", async () => {
-    expect(await clickable({ type: "image", width: 20, tap_action: { action: "more-info" } })).toBe(
+    expect(await clickable({ type: "image", size: 20, tap_action: { action: "more-info" } })).toBe(
       true,
     );
-    expect(await clickable({ type: "image", width: 20, hold_action: { action: "toggle" } })).toBe(
+    expect(await clickable({ type: "image", size: 20, hold_action: { action: "toggle" } })).toBe(
       true,
     );
     expect(
       await clickable({
         type: "image",
-        width: 20,
+        size: 20,
         image: "/a.png",
         tap_action: { action: "navigate", navigation_path: "/lovelace" },
       }),
@@ -337,51 +321,28 @@ describe("the cursor follows the declared action", () => {
   });
 
   test("an explicit none is inert, like the default it repeats", async () => {
-    expect(await clickable({ type: "image", width: 20, tap_action: { action: "none" } })).toBe(
+    expect(await clickable({ type: "image", size: 20, tap_action: { action: "none" } })).toBe(
       false,
     );
   });
 });
 
-test("the gesture's stretch overrides the fit mode the config implies", async () => {
-  // During a resize no setConfig fires, so an element whose box has just gained
-  // a pixel height would still render `contain` and letterbox inside the
-  // selection ring until the release.
-  const el = await mount({ type: "image", width: 40, image: "/a.png" });
-  const fit = () => (el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode;
-  expect(fit()).toBe("contain");
-
-  el.stretch = true;
-  await el.updateComplete;
-  expect(fit()).toBe("fill");
-
-  el.stretch = undefined;
-  await el.updateComplete;
-  expect(fit()).toBe("contain");
-});
-
-test("a false stretch overrides a config that would fill", async () => {
-  // `?? ` and not `||`: false is a value here, not an absence.
-  const el = await mount({ type: "image", width: 40, height: 25, image: "/a.png" });
-  expect((el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode).toBe("fill");
-
-  el.stretch = false;
-  await el.updateComplete;
-  expect((el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode).toBe(
-    "contain",
-  );
+test("always fits to contain, because the box always carries the picture's own ratio", async () => {
+  const el = await mount({ type: "image", image: "/a.png", size: 30 });
+  const huiImage = el.renderRoot.querySelector("hui-image") as HTMLElement & { fitMode?: string };
+  expect(huiImage.fitMode).toBe("contain");
 });
 
 describe("the kind's default action", () => {
   test("is merged into the stored config, so Home Assistant reads it too", async () => {
-    const el = await mount({ type: "image", width: 20, image: "/a.png" });
+    const el = await mount({ type: "image", size: 20, image: "/a.png" });
     expect(el._config?.tap_action).toEqual({ action: "none" });
   });
 
   test("never overrides what the user wrote", async () => {
     const el = await mount({
       type: "image",
-      width: 20,
+      size: 20,
       tap_action: { action: "more-info" },
     });
     expect(el._config?.tap_action).toEqual({ action: "more-info" });
@@ -411,7 +372,7 @@ describe("live camera ratio correction", () => {
         type: "image",
         camera_image: "camera.hallA",
         camera_view: "live",
-        width: 20,
+        size: 20,
       },
       h,
     );
@@ -438,7 +399,7 @@ describe("live camera ratio correction", () => {
         type: "image",
         camera_image: "camera.hallB",
         camera_view: "live",
-        width: 20,
+        size: 20,
       },
       h,
     );
@@ -451,8 +412,8 @@ describe("live camera ratio correction", () => {
     const container = hui.shadowRoot?.querySelector(".container") as HTMLElement;
     container.style.paddingBottom = "75%";
 
-    // Trigger another call to updated() via a reactive property change.
-    el.stretch = true;
+    // Trigger another call to updated() via an explicit re-render request.
+    el.requestUpdate();
     await el.updateComplete;
     await new Promise<void>((r) => queueMicrotask(r));
 
@@ -468,13 +429,13 @@ describe("live camera ratio correction", () => {
         attributes: { entity_picture: "/api/camera_proxy/camera.hallC?token=t" },
       },
     });
-    await mount({ type: "image", camera_image: "camera.hallC", camera_view: "auto", width: 20 }, h);
+    await mount({ type: "image", camera_image: "camera.hallC", camera_view: "auto", size: 20 }, h);
     await new Promise<void>((r) => queueMicrotask(r));
     expect(imageLoadCount).toBe(0);
   });
 
   test("an ordinary image (no camera_view) gets nothing", async () => {
-    await mount({ type: "image", image: "/a.png", width: 20 });
+    await mount({ type: "image", image: "/a.png", size: 20 });
     await new Promise<void>((r) => queueMicrotask(r));
     expect(imageLoadCount).toBe(0);
   });
@@ -494,7 +455,7 @@ describe("live camera ratio correction", () => {
         type: "image",
         camera_image: "camera.hallD",
         camera_view: "live",
-        width: 20,
+        size: 20,
       },
       h,
     );
@@ -515,7 +476,7 @@ describe("live camera ratio correction", () => {
     });
     expect(() =>
       applyLiveCameraRatio(
-        { type: "image", camera_image: "camera.hallE", camera_view: "live", width: 20 },
+        { type: "image", camera_image: "camera.hallE", camera_view: "live", size: 20 },
         h,
         fake,
       ),
@@ -537,7 +498,7 @@ describe("live camera ratio correction", () => {
       type: "image",
       camera_image: "camera.shared",
       camera_view: "live",
-      width: 20,
+      size: 20,
     };
     await mount(config, h);
     await new Promise<void>((r) => queueMicrotask(r));
@@ -583,7 +544,7 @@ describe("leaving Live needs a hui-image of its own", () => {
       type: "image",
       camera_image: "camera.hallG",
       camera_view: "live",
-      width: 20,
+      size: 20,
     };
     const el = await mount(live, h);
     const before = el.renderRoot.querySelector("hui-image");
@@ -607,10 +568,10 @@ describe("leaving Live needs a hui-image of its own", () => {
         attributes: { entity_picture: "/api/camera_proxy/camera.hallI?token=t" },
       },
     });
-    const el = await mount({ type: "image", camera_image: "camera.hallI", width: 20 }, h);
+    const el = await mount({ type: "image", camera_image: "camera.hallI", size: 20 }, h);
     const before = el.renderRoot.querySelector("hui-image");
 
-    el.setConfig({ type: "image", camera_image: "camera.hallI", camera_view: "auto", width: 20 });
+    el.setConfig({ type: "image", camera_image: "camera.hallI", camera_view: "auto", size: 20 });
     await el.updateComplete;
 
     expect(el.renderRoot.querySelector("hui-image")).toBe(before);
@@ -620,10 +581,10 @@ describe("leaving Live needs a hui-image of its own", () => {
     // The counterpart, and the reason the identity is keyed on `camera_view`
     // alone: rebuilding on anything else would restart the camera — and, for a
     // stream, drop the connection — on every keystroke in the editor.
-    const el = await mount({ type: "image", image: "/local/plan.png", width: 30 });
+    const el = await mount({ type: "image", image: "/local/plan.png", size: 30 });
     const before = el.renderRoot.querySelector("hui-image");
 
-    el.setConfig({ type: "image", image: "/local/plan.png", width: 40 });
+    el.setConfig({ type: "image", image: "/local/plan.png", size: 40 });
     await el.updateComplete;
 
     expect(el.renderRoot.querySelector("hui-image")).toBe(before);
@@ -647,8 +608,7 @@ describe("leaving Live needs a hui-image of its own", () => {
       type: "image",
       camera_image: "camera.hallF",
       camera_view: "live",
-      width: 20,
-      height: 10,
+      size: 20,
     };
     const el = await mount(live, h);
     await new Promise<void>((r) => queueMicrotask(r));
@@ -693,7 +653,7 @@ describe("the remembered ratio reaches the first render", () => {
     resetRatioMemory();
     captureRatio("file:/local/plan.png", settled(1500, 1761));
 
-    const el = await mount({ type: "image", image: "/local/plan.png", width: 30 });
+    const el = await mount({ type: "image", image: "/local/plan.png", size: 30 });
     // Asserted through what the stub models rather than by reading the property
     // back: hui-image exposes `aspectRatio` as a setter only, exactly as the
     // real one does, so the padding box IS the observable.
@@ -713,7 +673,7 @@ describe("the remembered ratio reaches the first render", () => {
     resetRatioMemory();
     captureRatio("file:/local/plan.png", settled(1500, 1761));
 
-    const el = await mount({ type: "image", image: "/local/plan.png", width: 30 });
+    const el = await mount({ type: "image", image: "/local/plan.png", size: 30 });
     const hui = el.renderRoot.querySelector("hui-image") as HuiImageStub;
     const container = hui.shadowRoot?.querySelector(".container") as HTMLElement;
     expect(container.style.paddingBottom).toBe("117.4%");
@@ -731,38 +691,11 @@ describe("the remembered ratio reaches the first render", () => {
     expect(container.style.paddingBottom).toBe("56.25%");
   });
 
-  test("a stretched item gets no hint at all", async () => {
-    // The hint imposes a ratio, and an imposed ratio makes hui-image build its
-    // `.ratio` container — `height: 0` plus a padding box, which defeats the
-    // height the card imposes. That is the very reason `aspect_ratio` is the one
-    // background key an image element must not take, and it applies to a
-    // remembered shape exactly as it applies to a configured one.
-    //
-    // Measured in a real Home Assistant: a camera item at width 39 / height 14
-    // opened with `aspectRatio: "375x257"` — the shape of the thumbnail HA had
-    // served — and drew its picture 241 px tall inside a 145 px frame.
-    resetRatioMemory();
-    captureRatio("camera:camera.hallH", settled(375, 257));
-
-    const el = await mount({
-      type: "image",
-      camera_image: "camera.hallH",
-      width: 39,
-      height: 14,
-    });
-    const container = el.renderRoot
-      .querySelector("hui-image")
-      ?.shadowRoot?.querySelector(".container") as HTMLElement;
-
-    // hui-image's own answer, so the height the card imposes is what decides.
-    expect(container.style.paddingBottom).toBe("56.25%");
-  });
-
   test("opens at nothing when the shape was never seen", async () => {
     // A genuinely cold page has nothing to remember, and inventing a ratio
     // would be worse than the placeholder it replaces.
     resetRatioMemory();
-    const el = await mount({ type: "image", image: "/local/unseen.png", width: 30 });
+    const el = await mount({ type: "image", image: "/local/unseen.png", size: 30 });
     const container = el.renderRoot
       .querySelector("hui-image")
       ?.shadowRoot?.querySelector(".container") as HTMLElement;

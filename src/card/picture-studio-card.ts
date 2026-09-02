@@ -3,6 +3,7 @@ import { activeEditor, registerCard, subscribeEditors } from "../broker";
 import {
   BACKGROUND_KEYS,
   EDITOR_TAG,
+  type ElementConfig,
   hasHeading,
   hasVisibility,
   ICON_TAG,
@@ -16,21 +17,18 @@ import {
   PROBE_TYPE,
   stubConfig,
 } from "../config";
-import { effectiveBox, type ImageBox, imageBoxStyle } from "../image-box";
+import { imageSizeStyle } from "../image-size";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
 import {
   type Anchor,
-  axisOffset,
   DEFAULT_POSITION,
   type MarkerCorner,
   markerCorner,
   type Position,
   positionStyle,
   reanchor,
-  toPercent,
-  toPx,
 } from "../position";
 
 import type {
@@ -163,6 +161,13 @@ export const resetAdoptionStash = (): void => {
   adoptionStash = undefined;
 };
 
+/** Maps an element's config type to the CSS kind class word on its wrapper. */
+const ELEMENT_KIND_CLASS: Record<ElementConfig["type"], string> = {
+  "state-icon": "icon",
+  "state-label": "label",
+  image: "image",
+};
+
 export class PictureStudioCard extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -229,7 +234,7 @@ export class PictureStudioCard extends LitElement {
         ? { element: wrapper, index: Number(index) }
         : undefined;
     },
-    getSurface: () => this.renderRoot.querySelector(".layer"),
+    getSurface: () => this.renderRoot.querySelector(".items"),
     getAnchor: (index) => {
       const item = this._config?.items[index];
       if (!item || item.type === "unknown") return "auto";
@@ -250,7 +255,7 @@ export class PictureStudioCard extends LitElement {
 
   private _tools: Record<ToolId, Tool> = {
     resize: createResizeTool({
-      getSurface: () => this.renderRoot.querySelector(".layer"),
+      getSurface: () => this.renderRoot.querySelector(".items"),
       getAnchor: (index) => {
         const item = this._config?.items[index];
         if (!item || item.type === "unknown") return "auto";
@@ -265,11 +270,7 @@ export class PictureStudioCard extends LitElement {
         if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
         return item.config;
       },
-      onCommit: (index, box, position) => activeEditor()?.patchBox(index, box, position),
-      onStretch: (index, stretched) => {
-        const child = this._elements[index] as (HTMLElement & { stretch?: boolean }) | undefined;
-        if (child) child.stretch = stretched;
-      },
+      onCommit: (index, size, position) => activeEditor()?.patchSize(index, size, position),
     }),
     distort: createDistortTool(),
   };
@@ -339,7 +340,7 @@ export class PictureStudioCard extends LitElement {
    *
    * `rows: "auto"` is the only defensible height here — a number would add the
    * grid's `fit-rows` class, pinning the card to `rows × 64 - 8` px while the image
-   * keeps its own aspect ratio. The drag surface is `.layer`, stretched over the
+   * keeps its own aspect ratio. The drag surface is `.items`, stretched over the
    * background element in normal flow; it stays glued to the image only as long as
    * nothing forces the card's height. Same reasoning as hui-entities-card, whose
    * height is likewise content-driven; hui-iframe-card pins rows because an iframe
@@ -416,11 +417,11 @@ export class PictureStudioCard extends LitElement {
     // renderRoot does not exist before the first update; _syncEditing has
     // already flipped the reactive flag, so updated() will attach on the render
     // it schedules.
-    // Listeners go on .root, not on .layer: the layer is pointer-events: none,
+    // Listeners go on .root, not on .items: the items container is pointer-events: none,
     // so a press on the image never reaches it — only the badges' own events
     // bubble through. Listening one level up catches both, which is what lets a
     // press on the image clear the selection. The geometry still comes from
-    // .layer, through getSurface.
+    // .items, through getSurface.
     const root = this.hasUpdated ? this.renderRoot.querySelector(".root") : null;
     if (this.editing && root instanceof HTMLElement) {
       this._drag.attach(root);
@@ -585,7 +586,7 @@ export class PictureStudioCard extends LitElement {
   }
 
   private get _layer(): HTMLElement | null {
-    return this.renderRoot.querySelector(".layer");
+    return this.renderRoot.querySelector(".items");
   }
 
   /** Build the config object forwarded to the hui-image-element. */
@@ -753,7 +754,7 @@ export class PictureStudioCard extends LitElement {
         const el = helpers.createHuiElement(bgConfig);
         el.className = "background";
         this._bgElement = el;
-        root.insertBefore(el, root.querySelector(".layer"));
+        root.insertBefore(el, root.querySelector(".items"));
       }
     }
 
@@ -844,7 +845,10 @@ export class PictureStudioCard extends LitElement {
         }
 
         const wrapper = document.createElement("div");
-        wrapper.className = `item ${item.type}`;
+        wrapper.className =
+          item.type === "element"
+            ? `item element ${ELEMENT_KIND_CLASS[item.config.type]}`
+            : `item ${item.type}`;
         wrapper.dataset.index = String(index);
 
         if (this._hass) child.hass = this._hass;
@@ -865,11 +869,6 @@ export class PictureStudioCard extends LitElement {
         const child = this._elements[index];
         if (!child) return;
         child.setConfig(item.config as unknown as BadgeConfig);
-        // The config the gesture committed has landed, so the element derives
-        // its own fit mode again. Left in place, a stale override would outlive
-        // a later change made through the form — the element survives a config
-        // change, only its config is replaced.
-        (child as unknown as { stretch?: boolean }).stretch = undefined;
         if (this._hass) child.hass = this._hass;
 
         const probe = this._probes[index];
@@ -1155,15 +1154,14 @@ export class PictureStudioCard extends LitElement {
       // on a child of a max-content box is cyclic — CSS resolves it as `auto`, so
       // an element sizing itself in % simply would not. The wrapper is ours.
       //
-      // Inline style rather than a class: `wrapper.className` is the item
-      // *family*, never the kind, so there is no `.item.image` to write a rule
-      // against — and inventing one would add a second channel saying what the
-      // config already says.
+      // Inline style rather than a class: the size is a number from the config,
+      // not one of a fixed set of classes, so it cannot be expressed as a
+      // selector anyway.
       if (item.type === "element" && item.config.type === "image") {
-        const box = imageBoxStyle(effectiveBox(item.config));
-        wrapper.style.width = box.width;
-        wrapper.style.height = box.height;
-        wrapper.style.maxHeight = box.maxHeight;
+        const style = imageSizeStyle(item.config.size);
+        wrapper.style.width = style.width;
+        wrapper.style.height = "";
+        wrapper.style.maxHeight = style.maxHeight;
       }
     });
   }
@@ -1227,88 +1225,6 @@ export class PictureStudioCard extends LitElement {
     return rect.height > 0 ? rect.top : undefined;
   }
 
-  /**
-   * The item's coordinates re-expressed so its top-left stays put when its box
-   * changes.
-   *
-   * The same shape as `reanchor`, with the other variable moving: there the
-   * anchor changes and the size holds; here the size changes and the anchor
-   * holds. Both go through `toPx` / `toPercent`, the pair that converts between
-   * a stored coordinate and the pixel offset of the item's leading edge — and
-   * which already resolves `auto`, where the coordinate IS the translate
-   * fraction, so no edge stays put on its own and the item drifts on any size
-   * change.
-   *
-   * **Holding the top-left rather than the anchor point is deliberate**, and it
-   * is the resize gesture's rule rather than a new one: without ALT, a corner
-   * drag holds the corner opposite the grabbed one and ignores the anchor
-   * entirely (resize spec decision 4). Restoring the ratio is the same kind of
-   * change, so it answers the same way.
-   *
-   * **One forced reflow**, the price the resize gesture already pays on every
-   * pointermove in keep-ratio mode: the height a box without one resolves to is
-   * a function of the width, and only the layout engine knows it. The candidate
-   * style is written, read back, and the previous inline values restored; the
-   * commit that follows is what makes it permanent.
-   *
-   * Undefined when it cannot measure — the item is gone, or the card has not
-   * laid out — exactly as `reanchor` and `measureImageHeight` answer, and the
-   * caller then commits the box alone.
-   */
-  refit(index: number, box: ImageBox): Position | undefined {
-    const item = this._config?.items[index];
-    const wrapper = this._wrappers[index];
-    const layer = this._layer;
-    if (!item || item.type === "unknown" || !wrapper || !layer) return undefined;
-
-    const container = layer.getBoundingClientRect();
-    if (container.width === 0 || container.height === 0) return undefined;
-
-    const before = wrapper.getBoundingClientRect();
-    const anchor = item.anchor ?? "auto";
-    const leftPx = toPx(item.position.left, container.width, before.width, axisOffset(anchor, "x"));
-    const topPx = toPx(item.position.top, container.height, before.height, axisOffset(anchor, "y"));
-
-    const style = imageBoxStyle(box);
-    const saved = {
-      width: wrapper.style.width,
-      height: wrapper.style.height,
-      maxHeight: wrapper.style.maxHeight,
-    };
-    wrapper.style.width = style.width;
-    wrapper.style.height = style.height;
-    wrapper.style.maxHeight = style.maxHeight;
-    const after = wrapper.getBoundingClientRect();
-    wrapper.style.width = saved.width;
-    wrapper.style.height = saved.height;
-    wrapper.style.maxHeight = saved.maxHeight;
-    if (after.width === 0 || after.height === 0) return undefined;
-
-    // Only the axis whose size actually moved is rewritten. The round trip
-    // through toPx/toPercent rounds to two decimals, so recomputing an axis
-    // that did not change would nudge a coordinate the user chose, for nothing.
-    return {
-      left:
-        after.width === before.width
-          ? item.position.left
-          : toPercent(leftPx, container.width, after.width, axisOffset(anchor, "x")),
-      top:
-        after.height === before.height
-          ? item.position.top
-          : toPercent(topPx, container.height, after.height, axisOffset(anchor, "y")),
-    };
-  }
-
-  measureImageHeight(index: number): number | undefined {
-    const wrapper = this._wrappers[index];
-    const layer = this._layer;
-    if (!wrapper || !layer) return undefined;
-    const layerRect = layer.getBoundingClientRect();
-    if (layerRect.height === 0) return undefined;
-    const wrapperRect = wrapper.getBoundingClientRect();
-    return Math.round((wrapperRect.height / layerRect.height) * 10000) / 100;
-  }
-
   protected render() {
     if (!this._config) return nothing;
 
@@ -1338,27 +1254,6 @@ export class PictureStudioCard extends LitElement {
                     if (index === undefined) return;
                     activeEditor()?.patchAnchor(index, ev.detail.anchor);
                   }}
-                  @keep-ratio-restore=${(ev: CustomEvent<{ index: number }>) => {
-                    const item = this._config?.items[ev.detail.index];
-                    if (item?.type !== "element" || item.config.type !== "image") return;
-                    // The key is never constructed, rather than constructed and
-                    // deleted: its presence IS the mode, and `"height" in config`
-                    // is what every reader asks. The width can be read straight
-                    // off the config because `normalizeImageBox` already ran on
-                    // it at load — config.ts spreads it into every image element.
-                    const box: ImageBox = { width: item.config.width };
-                    // Dropping the height changes it, so the item would move
-                    // under any anchor whose vertical offset is not zero — and
-                    // under `auto` it moves whatever the coordinate is. `refit`
-                    // holds the top-left, and box and position travel in one
-                    // write for the reason `patchBox` states: two commits would
-                    // render the new box against the old coordinates for a frame.
-                    activeEditor()?.patchBox(
-                      ev.detail.index,
-                      box,
-                      this.refit(ev.detail.index, box),
-                    );
-                  }}
                   @tool-changed=${(ev: CustomEvent<{ tool: ToolId }>) => {
                     activeEditor()?.setTool(ev.detail.tool);
                   }}
@@ -1367,7 +1262,7 @@ export class PictureStudioCard extends LitElement {
             : nothing
         }
         <div class="root ${this.editing ? "editing" : ""} ${this.preview ? "previewing" : ""}">
-          <div class="layer"></div>
+          <div class="items"></div>
         </div>
       </ha-card>
     `;
@@ -1430,9 +1325,9 @@ export class PictureStudioCard extends LitElement {
     .editing .background {
       pointer-events: none;
     }
-    /* The layer is transparent to pointers; only the wrappers catch them, so
+    /* The items container is transparent to pointers; only the wrappers catch them, so
        the image stays clickable between badges. */
-    .layer {
+    .items {
       position: absolute;
       inset: 0;
       pointer-events: none;
@@ -1509,6 +1404,14 @@ export class PictureStudioCard extends LitElement {
        round trip can each cost a frame. No transition anywhere, for the same
        reason — a re-entry would fade in from zero and turn a one-frame gap into
        a visible flash. */
+    /* The card decides the affordance of pointing; the item decides whether it
+       is clickable and what it looks like under the pointer. :has rather than a
+       class the card would have to keep in sync: the element already carries the
+       fact, on itself. Home Assistant's badges have no such attribute and keep
+       the cursor Home Assistant gives them. */
+    .item:has(> [clickable]) {
+      cursor: pointer;
+    }
     .editing .item:hover {
       box-shadow: 0 0 0 4px rgba(var(--rgb-primary-color, 3, 169, 244), 0.35);
     }
@@ -1525,7 +1428,12 @@ export class PictureStudioCard extends LitElement {
        and it does not exist on a dashboard — the rendered stacking still has a
        single authority, the list order. .dragging is there in its own right:
        the selection arrives through a re-render, which pointer capture can
-       precede by a frame. */
+       precede by a frame.
+       This also replaces the shared .handles node that previously sat above
+       every wrapper in the DOM to fix paint-order: that fix cost two live
+       regressions (handles never following the item; handles jumping to the
+       card origin when the card rebuilt and detached all wrappers). z-index: 1
+       on the selected wrapper solves the same defect without any of that. */
     .editing .item.selected,
     .editing .item.dragging {
       z-index: 1;
