@@ -109,19 +109,6 @@ export class PictureStudioElementForm extends LitElement {
   declare element?: ElementConfig;
   declare anchor?: Anchor;
   declare visibility?: VisibilityCondition[];
-  /**
-   * Asks the card preview how tall the item is drawn, right now.
-   *
-   * A **function**, deliberately, where this was once a number. A value has to
-   * be captured at some moment, and the moment available was the editor's
-   * render — which is not the moment it is used. Home Assistant's number field
-   * emits on every keystroke, so typing `40` into the width commits `4` first:
-   * the card laid out at 4%, the editor measured 4, and clearing keep-ratio
-   * minutes later still wrote that 4. Every symptom was the first digit typed.
-   *
-   * A function cannot go stale. It answers when it is asked, which is at the
-   * dispatch below — after the width has settled and the card has laid out.
-   */
 
   /** Merge `ev.detail.value` onto the complete flat record and dispatch. */
   private _valueChanged = (ev: CustomEvent<{ value: Record<string, unknown> }>): void => {
