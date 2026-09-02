@@ -1797,6 +1797,19 @@ describe("resize handles", () => {
       }),
     );
   });
+
+  it("empties the layer and redraws in one task when the tool changes", async () => {
+    const { card } = await editing();
+    const layer = root(card).querySelector(".handles") as HTMLElement;
+    expect(layer.childElementCount).toBeGreaterThan(0);
+
+    // The editor is the authority on the active tool; the card mirrors it.
+    (card as unknown as { tool: string }).tool = "distort";
+    await card.updateComplete;
+
+    expect(layer.childElementCount).toBe(0);
+    expect(layer.style.getPropertyValue("--item-w")).toBe("");
+  });
 });
 
 describe("a rebuilt card takes over its predecessor's nodes", () => {

@@ -586,8 +586,18 @@ export class PictureStudioCard extends LitElement {
       if (oldToolId) {
         this._tools[oldToolId].detach();
       }
-      const root = this.renderRoot.querySelector(".root");
+      // Emptied here and not left to the outgoing tool's detach: the layer is
+      // the card's, and `:has(.handles:empty)` must not see a half-cleared one.
+      // Both halves are in this same task, so the outline cannot blink in and
+      // out for a frame between them.
       const layer = this.renderRoot.querySelector(".handles");
+      if (layer instanceof HTMLElement) {
+        layer.replaceChildren();
+        for (const name of ["--item-x", "--item-y", "--item-w", "--item-h"]) {
+          layer.style.removeProperty(name);
+        }
+      }
+      const root = this.renderRoot.querySelector(".root");
       if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
         this._activeTool.attach(root, layer);
         this._relayout.observe(root);
