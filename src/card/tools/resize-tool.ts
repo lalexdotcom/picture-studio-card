@@ -13,160 +13,83 @@ const CORNER_GRIPS: Grip[] = ["top-left", "top-right", "bottom-left", "bottom-ri
  * test now, and supplies its own to the controller. Passing one in would leave
  * two answers to one question, which is the shape `_hitHandle`'s comment warned
  * about — "two copies of this is the shape that eventually disagrees".
- *
- * `getHandles` and `wrapperFor` are required: an absent one leaves the handles
- * nowhere to mount and the hit unresolvable, which is a wiring mistake that
- * should not compile.
  */
-export type ResizeToolOptions = Omit<ResizeOptions, "getHandle"> & {
-  /** The shared handles node — the last child of `.items` — that `render` mounts into. */
-  getHandles(): HTMLElement | null;
-  /** The wrapper at `index`, supplied by the card so `hit` can resolve a handle. */
-  wrapperFor(index: number): HTMLElement | undefined;
+export type ResizeToolOptions = Omit<ResizeOptions, "getHandle">;
+
+/**
+ * What a pointer landed on: one of this tool's handles, or nothing.
+ *
+ * One owner, consulted by this tool's controller AND by the drag, which asks it
+ * in order to know that a press is not a move. Two copies of this is the shape
+ * that eventually disagrees, and the disagreement would be invisible because
+ * each is correct on its own.
+ */
+const hit = (target: EventTarget | null): ResizeHit | undefined => {
+  const handle = (target as HTMLElement | null)?.closest?.(".handle") as HTMLElement | null;
+  const grip = handle?.dataset.grip as Grip | undefined;
+  const wrapper = handle?.closest(".item") as HTMLElement | null;
+  const index = wrapper?.dataset.index;
+  return handle && grip && wrapper && index !== undefined
+    ? { element: wrapper, index: Number(index), grip }
+    : undefined;
 };
 
 /**
  * The corner-resize tool: it owns its handle nodes, its hit test and its
  * gesture.
  *
- * The handles are `position: absolute` children of the shared `.handles` node —
- * the last child of `.items`, above every item wrapper. This prevents a later
- * item in document order from painting over the selected item's handles, and
- * keeps the handles out of the subtree the adopted-rendered-nodes machinery
- * watches.
+ * Handles are `position: absolute` children of the selected wrapper, positioned
+ * by the `.handle-<grip>` CSS rules using `--psc-handle-outset`. This replaces
+ * an earlier design where they lived in a shared `.handles` node above every
+ * wrapper in the DOM — a design that fixed the real but minor paint-order defect
+ * (a later item painting over the selected item's handles) at the cost of two
+ * live regressions: handles that never followed the item because `position()`
+ * was computed once at mount, and handles that jumped to the top-left of the
+ * card when the card rebuilt on every commit and `_stashForSuccessor` detached
+ * the wrappers, leaving the rect all zeros. The CSS design fixes both at once:
+ * layout does the positioning in the same frame the gesture writes its pixels,
+ * with nothing to measure and no fallback that can lie.
  *
- * Pointer capture is still taken on the WRAPPER — `hit.element` is
- * `options.wrapperFor(handle.dataset.index)` — so remounting a handle in the
- * shared node never touches the node holding the capture, and the hit is
- * resolved once at `pointerdown` and kept in the gesture's state.
+ * The paint-order defect is real: a later item can paint over the selected
+ * item's handles. It is addressed instead with `z-index: 1` on the selected
+ * wrapper — cheap, and named in the CSS with a comment explaining the trade.
  *
- * The mounting guard inside `render` is a belt, not the argument: it covers
- * the one case the structure does not, a selection changing mid-gesture from
- * two fingers — one dragging on the picture, one tapping a row in the editor's
- * list. Positioning still happens even while the guard skips the mount.
+ * Pointer capture is taken on the WRAPPER — `hit.element` is
+ * `handle.closest(".item")` — so unmounting a handle never touches the node
+ * holding the capture, and the hit is resolved once at `pointerdown` and kept
+ * in the gesture's state.
+ *
+ * The gesture guard inside `render` is a belt, not the argument: it covers the
+ * one case the structure does not, a selection changing mid-gesture from two
+ * fingers — one dragging on the picture, one tapping a row in the editor's list.
  */
 export const createResizeTool = (options: ResizeToolOptions): Tool => {
-  /**
-   * What a pointer landed on: one of this tool's handles, or nothing.
-   *
-   * Defined inside `createResizeTool` so it can close over `options` and
-   * resolve the wrapper through `wrapperFor` — the handle is no longer inside
-   * the wrapper, so `closest(".item")` would find nothing.
-   *
-   * One owner, consulted by this tool's controller AND by the drag, which asks
-   * it in order to know that a press is not a move. Two copies of this is the
-   * shape that eventually disagrees, and the disagreement would be invisible
-   * because each is correct on its own.
-   */
-  const hit = (target: EventTarget | null): ResizeHit | undefined => {
-    const handle = (target as HTMLElement | null)?.closest?.(".handle") as HTMLElement | null;
-    const grip = handle?.dataset.grip as Grip | undefined;
-    const index = handle?.dataset.index;
-    if (!handle || !grip || index === undefined) return undefined;
-    const element = options.wrapperFor(Number(index));
-    return element ? { element, index: Number(index), grip } : undefined;
-  };
-
-  /**
-   * Writes `left` and `top` on the four handles already in the DOM so they
-   * sit on the ring of `element`'s current bounding box. Reads the rects and
-   * CSS token values each time it is called; does not touch the DOM's shape.
-   */
-  const position = (element: HTMLElement): void => {
-    const handles = options.getHandles();
-    if (!handles) return;
-
-    const rect = element.getBoundingClientRect();
-    const surfaceRect = options.getSurface()?.getBoundingClientRect();
-
-    // Read ring and handle parameters from inherited CSS custom properties.
-    // --psc-ring-offset and --psc-ring-width are defined on :host and inherit
-    // to every node in the shadow DOM; --psc-handle-size defaults to 10px.
-    const cs = getComputedStyle(handles);
-    const ringOffset = parseFloat(cs.getPropertyValue("--psc-ring-offset")) || 0;
-    const ringWidth = parseFloat(cs.getPropertyValue("--psc-ring-width")) || 0;
-    const ringCentre = ringOffset + ringWidth / 2;
-    const handleSize = parseFloat(cs.getPropertyValue("--psc-handle-size")) || 10;
-    // outset reproduces --psc-handle-outset exactly: -handleSize/2 - ringCentre.
-    const outset = -handleSize / 2 - ringCentre;
-
-    // Wrapper position in the surface's coordinate space, or zero when layout
-    // is unavailable (happy-dom). The Playwright suite is the live proof.
-    const wLeft = surfaceRect ? rect.left - surfaceRect.left : 0;
-    const wTop = surfaceRect ? rect.top - surfaceRect.top : 0;
-
-    for (const grip of CORNER_GRIPS) {
-      const handle = handles.querySelector<HTMLElement>(`.handle-${grip}`);
-      if (!handle) continue;
-      // Position each handle in pixels, reproducing what the deleted
-      // .handle-<grip> CSS rules produced when the handle lived inside .item.
-      const isLeft = grip === "top-left" || grip === "bottom-left";
-      const isTop = grip.startsWith("top");
-      handle.style.left = `${isLeft ? wLeft + outset : wLeft + rect.width - outset - handleSize}px`;
-      handle.style.top = `${isTop ? wTop + outset : wTop + rect.height - outset - handleSize}px`;
-    }
-  };
-
+  const controller = createResizeController({ ...options, getHandle: (t) => hit(t) });
   let mounted: HTMLElement | undefined;
 
-  const reposition = (): void => {
-    if (mounted) position(mounted);
-  };
-
-  const controller = createResizeController({
-    ...options,
-    getHandle: (t) => hit(t),
-    onLiveBox: reposition,
-  });
-
   const unmount = (): void => {
-    options
-      .getHandles()
-      ?.querySelectorAll(".handle")
-      .forEach((node) => {
-        node.remove();
-      });
+    mounted?.querySelectorAll(".handle").forEach((node) => {
+      node.remove();
+    });
     mounted = undefined;
   };
 
   return {
     id: "resize",
 
-    /**
-     * Mounts handles when the selection changes and no gesture is live; positions
-     * them on every call so they track the item's current box.
-     *
-     * Mounting during a live gesture is skipped — DOM churn under a captured
-     * pointer corrupts the browser's pointer-capture bookkeeping and can drop
-     * events — but positioning never is: the controller calls `onLiveBox` (which
-     * delegates here) on every pointermove so that handles follow the live box in
-     * real time.
-     */
     render(target: ToolTarget | undefined): void {
-      const resizing = controller.resizingIndex() !== undefined;
-
-      if (!resizing && mounted !== target?.element) {
-        // Selection changed and no gesture is live: reconcile the DOM.
-        unmount();
-        const config = target ? options.getConfig(target.index) : undefined;
-        if (target && config) {
-          const handles = options.getHandles();
-          if (handles) {
-            for (const grip of CORNER_GRIPS) {
-              const handle = document.createElement("div");
-              handle.className = `handle handle-${grip}`;
-              handle.dataset.grip = grip;
-              handle.dataset.index = String(target.index);
-              handles.append(handle);
-            }
-            mounted = target.element;
-          }
-        }
+      if (controller.resizingIndex() !== undefined) return;
+      const config = target ? options.getConfig(target.index) : undefined;
+      if (mounted === target?.element) return;
+      unmount();
+      if (!target || !config) return;
+      for (const grip of CORNER_GRIPS) {
+        const handle = document.createElement("div");
+        handle.className = `handle handle-${grip}`;
+        handle.dataset.grip = grip;
+        target.element.append(handle);
       }
-
-      // Position handles on the item's current box — always, whether or not the
-      // selection just changed and whether or not a gesture is in progress.
-      if (mounted) position(mounted);
+      mounted = target.element;
     },
 
     attach: controller.attach,
@@ -179,7 +102,5 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     hit,
 
     gestureIndex: controller.resizingIndex,
-
-    reposition,
   };
 };

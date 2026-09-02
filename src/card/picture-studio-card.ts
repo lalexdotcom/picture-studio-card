@@ -249,7 +249,6 @@ export class PictureStudioCard extends LitElement {
       if (wrapper?.classList.contains("conditional")) {
         this._applyMarkerCorner(wrapper, position);
       }
-      this._activeTool.reposition();
     },
     onSelect: (index) => activeEditor()?.select(index, "picture"),
   });
@@ -257,8 +256,6 @@ export class PictureStudioCard extends LitElement {
   private _tools: Record<ToolId, Tool> = {
     resize: createResizeTool({
       getSurface: () => this.renderRoot.querySelector(".items"),
-      getHandles: () => this.renderRoot.querySelector<HTMLElement>(".handles"),
-      wrapperFor: (index) => this._wrappers[index],
       getAnchor: (index) => {
         const item = this._config?.items[index];
         if (!item || item.type === "unknown") return "auto";
@@ -866,12 +863,6 @@ export class PictureStudioCard extends LitElement {
         this._probes.push(probe);
       });
       this._renderedTypes = types;
-      // The handles node sits last inside .items, above every wrapper, so a
-      // later item in document order can never paint over the selected item's
-      // corner handles.
-      const handlesNode = document.createElement("div");
-      handlesNode.className = "handles";
-      layer.append(handlesNode);
     } else {
       items.forEach((item, index) => {
         if (item.type === "unknown") return;
@@ -1437,7 +1428,12 @@ export class PictureStudioCard extends LitElement {
        and it does not exist on a dashboard — the rendered stacking still has a
        single authority, the list order. .dragging is there in its own right:
        the selection arrives through a re-render, which pointer capture can
-       precede by a frame. */
+       precede by a frame.
+       This also replaces the shared .handles node that previously sat above
+       every wrapper in the DOM to fix paint-order: that fix cost two live
+       regressions (handles never following the item; handles jumping to the
+       card origin when the card rebuilt and detached all wrappers). z-index: 1
+       on the selected wrapper solves the same defect without any of that. */
     .editing .item.selected,
     .editing .item.dragging {
       z-index: 1;
@@ -1523,25 +1519,17 @@ export class PictureStudioCard extends LitElement {
     .editing .item > * {
       pointer-events: none;
     }
-    /* One shared node for all handles of the selected item, the last child of
-       .items and therefore above every wrapper in stacking order. Handles are
-       positioned by JS in pixels computed from the wrapper's box. */
-    .handles {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
-    /* position:absolute is load-bearing: an out-of-flow child cannot shift the
+    /* Handles are mounted by JS on the selected wrapper only, so the old
+       display:none / display:block pair collapses into a single rule.
+       position:absolute is load-bearing: an out-of-flow child cannot shift the
        wrapper's getBoundingClientRect, which is what both gesture controllers
-       read. The corner handles' left/top are set inline by render(); the side
-       handles (for future tools) still use --psc-handle-outset from CSS. */
+       read. */
     .handle {
       position: absolute;
       /* Half the handle, plus the distance the ring stands off the box: the
          handle's centre then lands ON the ring instead of on the edge the ring
-         surrounds. Used by side handles; the corner handles reproduce this in
-         JS so they can be positioned relative to the surface rather than the
-         wrapper. An overridden --psc-handle-size in scope is honoured either way. */
+         surrounds. Derived here, on the handle itself, so an overridden
+         --psc-handle-size in scope is honoured. */
       --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
       width: var(--psc-handle-size, 10px);
       height: var(--psc-handle-size, 10px);
@@ -1550,20 +1538,33 @@ export class PictureStudioCard extends LitElement {
       border: 2px solid var(--primary-color);
       border-radius: 2px;
       touch-action: none;
-      /* .handles has pointer-events:none; handles inside it need it restored. */
+    }
+    /* Overrides .editing .item > *, which mutes children so a badge never
+       sees a click. A handle is the exception: it is the target. The handle
+       rule carries one more class (0,3,0 vs 0,2,0), so specificity wins. */
+    .editing .item > .handle {
       pointer-events: auto;
     }
-    /* Corner handles: position is set inline by render(). Only the cursor remains. */
+    /* Handles exist only where mounted, so the .editing .item.selected >
+       prefix is now redundant. */
     .handle-top-left {
+      top: var(--psc-handle-outset);
+      left: var(--psc-handle-outset);
       cursor: nwse-resize;
     }
     .handle-top-right {
+      top: var(--psc-handle-outset);
+      right: var(--psc-handle-outset);
       cursor: nesw-resize;
     }
     .handle-bottom-left {
+      bottom: var(--psc-handle-outset);
+      left: var(--psc-handle-outset);
       cursor: nesw-resize;
     }
     .handle-bottom-right {
+      bottom: var(--psc-handle-outset);
+      right: var(--psc-handle-outset);
       cursor: nwse-resize;
     }
     /* A side handle is the same square as a corner — decided over a longer

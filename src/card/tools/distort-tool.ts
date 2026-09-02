@@ -16,6 +16,4 @@ export const createDistortTool = (): Tool => ({
   detach() {},
   hit: () => undefined,
   gestureIndex: () => undefined,
-  // The distort tool owns no handles, so there is nothing to reposition.
-  reposition() {},
 });

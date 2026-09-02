@@ -47,8 +47,6 @@ const armed = async (config: unknown) => {
   );
   wrapper.dispatchEvent(new PointerEvent("pointerup", { pointerId: 9, button: 0, bubbles: true }));
   await card.updateComplete;
-  // Handles are in the shared .handles node (last child of .items), not inside
-  // the wrapper, so they sit above every item in stacking order.
   const handle = root(card).querySelector(".handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
 };
@@ -128,8 +126,6 @@ it("centres every corner handle on the selection ring, not on the box it surroun
   // Verifies that size: 30 was applied; a dead key would produce the 20 % default.
   expect(box.right - box.left).toBeCloseTo(0.3 * LAYER.width, 1);
   const centre = (grip: string): { x: number; y: number } => {
-    // Handles live in the shared .handles node (inside .items), not inside the
-    // wrapper; query the card's render root.
     const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
@@ -182,8 +178,9 @@ it("handles follow the item during a resize gesture", async () => {
  * settles to the committed geometry, the handles must still be on the ring.
  * In production the commit triggers setConfig which re-renders and calls
  * render() with the fresh rect; in the test environment the spy does not call
- * setConfig, so the handles must be at the right position from the last
- * onLiveBox call — which is geometrically identical to the committed rect.
+ * setConfig. With CSS-positioned handles the test still passes: the handles are
+ * `position: absolute` children of the wrapper, so they follow the wrapper's
+ * geometry — which after the release matches the committed rect exactly.
  */
 it("handles stay on the ring after a resize commits", async () => {
   const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
