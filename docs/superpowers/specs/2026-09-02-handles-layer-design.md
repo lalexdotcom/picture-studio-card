@@ -50,16 +50,27 @@ For the same reason **the `<svg>` is created by the tool, not by the card**. An
 empty `<svg>` placed in advance is a child, so the layer would never be empty and
 the outline would never come back.
 
-### 3. The tool draws, in surface coordinates
+### 3. The tool writes four numbers; the stylesheet does the geometry
 
-`Tool.render(target)` is the single drawing entry point. It:
+`Tool.render(target)` reads `wrapper.getBoundingClientRect()` and
+`surface.getBoundingClientRect()` and writes their difference into four custom
+properties on `.handles` — `--item-x`, `--item-y`, `--item-w`, `--item-h`,
+unitless counts of CSS pixels. **Nothing else is written per frame.**
 
-1. creates its `<svg>` on first call and reuses it afterwards;
-2. reads `wrapper.getBoundingClientRect()` and `surface.getBoundingClientRect()`;
-3. writes attributes on existing SVG nodes.
+Everything the tool mounts is placed by `calc()` from those four properties and
+the tokens already in the stylesheet, so `--psc-ring-width`, `--psc-ring-offset`
+and `--psc-handle-size` keep their meaning, stay overridable by a dashboard, and
+**no pixel constant is duplicated into TypeScript**. A handle's rule becomes
+`left: calc(var(--item-x) * 1px + var(--psc-handle-outset))` where it read
+`left: var(--psc-handle-outset)` against the wrapper — the derivation of the
+outset itself is untouched.
 
-The SVG carries **no `viewBox`**, so one user unit is one CSS pixel of `.root`
-and a tool draws in the surface's own coordinates with no conversion.
+**The frame is an `<svg>` sized to the ring's box** — the item's box grown by
+`--psc-ring-centre` on each side — carrying `overflow: visible` and a single
+`<rect x="0" y="0" width="100%" height="100%">` whose `stroke-width` is
+`--psc-ring-width`. An SVG stroke straddles its path, so the line's centre falls
+exactly where the CSS outline's centre line fell: **the chrome does not move on
+screen.** No `viewBox`, no geometry attribute written by JavaScript.
 
 **One formula, both régimes.** During a gesture the wrapper is in raw pixels;
 after a commit it is in percentages with an anchoring `translate()`. The
@@ -168,12 +179,12 @@ and every rect reads zero. When the rect is not measurable the tool **draws
 nothing and leaves standing what is already there**. "I cannot measure" must
 never become "I draw at the origin".
 
-### 9. The tool keeps its handles' geometry
+### 9. The chrome's numbers stay in the stylesheet
 
-`--psc-handle-outset` — half a handle plus `--psc-ring-centre` — moves from CSS
-into the tool's drawing, unchanged in value. The handle stays a 10 px square with
-the same border and radius, so nothing about the affordance changes; only who
-computes its position does.
+`--psc-handle-outset`, `--psc-ring-centre` and the handle's size, border and
+radius are not touched. What changes is the origin their `calc()` is measured
+from: the wrapper's padding box yesterday, the layer's box and `--item-x` /
+`--item-y` today. The affordance is the same 10 px square in the same place.
 
 ---
 
@@ -219,10 +230,19 @@ unmeasurable rect leaves the drawing untouched.
 
 **Playwright, against the live card** — the three existing cases asserting that
 the handles sit on the ring after a resize, after the commit and after a drag are
-kept as they are, measured against the wrapper's live rect. They are the
-regression guard for this whole change and must pass unmodified. Two are added:
-the outline is present for a badge and absent for a selected image; dragging an
-unselected item leaves exactly one ring on screen.
+the regression guard for this whole change, and they keep their claim: a handle's
+centre is on the line the eye follows, measured against the wrapper's live rect.
+
+**They do not keep their measurement.** They read the ring today from
+`getComputedStyle(wrapper).outlineOffset` and `.outlineWidth`, and a selected
+image has no outline once the tool draws its frame — decision 4 is exactly that.
+The line is now the frame's stroke, whose centre is the `<svg>`'s own edge, so
+each of the three reads `frame.getBoundingClientRect()` instead. The assertion
+gets simpler, not weaker: a handle's centre equals a corner of the frame.
+
+Two cases are added: the outline is painted for a selected badge and absent for a
+selected image; dragging an unselected item leaves exactly one ring on screen, on
+the selected one.
 
 **In the running instance, looked at.** Tests say nothing about how this looks.
 The walkthrough: select an image, resize from each corner, drag it, drag a
