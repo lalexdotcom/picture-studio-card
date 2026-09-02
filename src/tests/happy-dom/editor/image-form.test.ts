@@ -129,6 +129,43 @@ describe("the picture section opens by default", () => {
  * Reported after clicking an image and watching nothing happen: the form
  * promised more-info, the element was inert, and neither was wrong on its own.
  */
+/**
+ * The size field is a slider, not a box, and its range is 1–100 %.
+ *
+ * A stored size above 100 still renders and round-trips — normalizeImageSize
+ * deliberately does not clamp — but the slider cannot reach those values.
+ * See the comment in image-form.ts render() where boxSchema is declared.
+ */
+describe("size field is a slider bounded 1–100", () => {
+  it("renders a number selector with no mode:box and max:100", async () => {
+    const form = document.createElement(ELEMENT_FORM_TAG) as PictureStudioElementForm;
+    form.hass = hass;
+    form.element = { type: "image", size: 40 };
+    document.body.append(form);
+    await form.updateComplete;
+
+    const forms = [...(form.shadowRoot?.querySelectorAll("ha-form") ?? [])];
+    const sizeForm = forms.find((f) =>
+      ((f as Element & { schema?: { name?: string }[] }).schema ?? []).some(
+        (field) => field.name === "size",
+      ),
+    );
+    expect(sizeForm).toBeTruthy();
+
+    const sizeField = (
+      (sizeForm as Element & { schema?: { name?: string; selector?: unknown }[] }).schema ?? []
+    ).find((f) => f.name === "size") as
+      | { selector?: { number?: { min?: number; max?: number; mode?: string } } }
+      | undefined;
+
+    const num = sizeField?.selector?.number;
+    expect(num?.max).toBe(100);
+    expect(num?.min).toBe(1);
+    // HA defaults to "slider" when mode is absent; "box" must not be set.
+    expect(num?.mode).not.toBe("box");
+  });
+});
+
 describe("an image promises no action it will not perform", () => {
   it("defaults tap_action to none, unlike the icon", async () => {
     const form = document.createElement(ELEMENT_FORM_TAG) as PictureStudioElementForm;

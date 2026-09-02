@@ -94,10 +94,21 @@ export const imageForm: KindForm<ImageElementConfig> = {
   render(ctx: KindFormContext<ImageElementConfig>): unknown {
     const { element, hass, data, label, helper, valueChanged, anchor } = ctx;
 
+    // A percentage of the background's width is a value you feel rather than
+    // type, so the size field is a slider (no mode: "box"), following the
+    // shape used for size_ratio in element-size-form.ts.
+    //
+    // The slider is capped at 100, but normalizeImageSize deliberately does
+    // NOT clamp: a stored size above 100 still renders and round-trips, because
+    // clamping on the way out would rewrite the YAML of someone who wanted an
+    // image that overflows its background. A value above 100 in storage is
+    // accepted; the slider will sit at its maximum while the readout shows the
+    // real value. Verify this in HA before changing anything here: if merely
+    // opening the form writes 100 back into the config, that is a real defect.
     const boxSchema = [
       {
         name: "size",
-        selector: { number: { min: 1, mode: "box", step: 0.5, unit_of_measurement: "%" } },
+        selector: { number: { min: 1, max: 100, step: 0.5, unit_of_measurement: "%" } },
       },
     ];
 
