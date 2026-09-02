@@ -41,11 +41,11 @@ export interface ElementKind<C extends ElementConfig> {
    */
   defaultActions?: ElementActions;
   /**
-   * Whether a corner handle can size this kind. The image alone: its `width` and
-   * `height` are percentages of the background, while an icon and a label size
-   * themselves through `ElementSize` — `clamp(min px, ratio cqw, max px)`, which
-   * is not a box, and which a handle would have to pick one of three numbers
-   * from. That is a different design.
+   * Whether a corner handle can size this kind. The image alone: its `size` is a
+   * percentage of the background width, while an icon and a label size themselves
+   * through `ElementSize` — `clamp(min px, ratio cqw, max px)`, which is not a
+   * box, and which a handle would have to pick one of three numbers from. That is
+   * a different design.
    */
   resizable?: true;
 }
