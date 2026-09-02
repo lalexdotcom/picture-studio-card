@@ -70,7 +70,6 @@ export const elementFormLabel = (
   if (name === "chrome_theme") return themeModeTitle(localize);
   if (name === "size") return localizeOwn(hass, "size");
   if (name === "height") return localizeOwn(hass, "height");
-  if (name === "keep_ratio") return localizeOwn(hass, "keep_ratio");
   // Two fields whose ui.panel.lovelace.editor.card.generic.<name> key does not
   // exist, so the fallthrough put the raw key on screen. Home Assistant has both
   // under the entity badge, which is the editor this form mirrors.
@@ -93,7 +92,6 @@ export const elementFormHelper = (
   // ha-form-boolean renders the helper as the checkbox's own hint, permanently
   // visible — which is what a tooltip icon could not be on a phone.
   if (name === "halo_enabled") return localizeOwn(hass, "halo_enabled_helper");
-  if (name === "keep_ratio") return localizeOwn(hass, "keep_ratio_helper");
   return undefined;
 };
 

@@ -1,16 +1,11 @@
-import { describe, expect, test } from "@rstest/core";
+import { describe, expect, it, test } from "@rstest/core";
 import type { ImageElementConfig } from "../../../config";
 import { PICTURE_ENTITY } from "../../../editor/form-schemas";
-import { imageForm, KEEP_RATIO } from "../../../editor/image-form";
+import { imageForm } from "../../../editor/image-form";
 
 const base: ImageElementConfig = { type: "image", size: 40, image: "/a.png" };
 
 describe("imageForm.toFormData", () => {
-  test("keep_ratio is derived from the absence of a height, never stored", () => {
-    expect(imageForm.toFormData(base)[KEEP_RATIO]).toBe(true);
-    expect(imageForm.toFormData({ ...base, height: 25 })[KEEP_RATIO]).toBe(false);
-  });
-
   test("the picture entity is the synthetic field, camera first", () => {
     expect(imageForm.toFormData({ ...base, image_entity: "image.door" })[PICTURE_ENTITY]).toBe(
       "image.door",
@@ -24,33 +19,12 @@ describe("imageForm.toFormData", () => {
 });
 
 describe("imageForm.fromFormData", () => {
-  test("ticking keep_ratio removes the height key entirely", () => {
-    const next = imageForm.fromFormData(
-      { ...base, height: 25 },
-      {
-        ...imageForm.toFormData({ ...base, height: 25 }),
-        [KEEP_RATIO]: true,
-      },
-    );
-    expect(next).not.toHaveProperty("height");
-  });
-
-  test("clearing keep_ratio writes a height rather than leaving the key absent", () => {
-    const next = imageForm.fromFormData(base, {
-      ...imageForm.toFormData(base),
-      [KEEP_RATIO]: false,
-    });
-    expect(typeof next.height).toBe("number");
-    expect(next.height).toBeGreaterThan(0);
-  });
-
   test("the synthetic field never reaches the config", () => {
     const next = imageForm.fromFormData(base, {
       ...imageForm.toFormData(base),
       [PICTURE_ENTITY]: "camera.hall",
     });
     expect(next).not.toHaveProperty(PICTURE_ENTITY);
-    expect(next).not.toHaveProperty(KEEP_RATIO);
     expect(next.camera_image).toBe("camera.hall");
   });
 
@@ -89,5 +63,25 @@ describe("imageForm.fromFormData", () => {
       entity: "",
     });
     expect(next).not.toHaveProperty("entity");
+  });
+
+  it("offers a size and nothing else in the size section", () => {
+    const data = imageForm.toFormData({ type: "image", image: "/a.png", size: 30 });
+    expect(data.size).toBe(30);
+    expect(data.height).toBeUndefined();
+    expect(data.keep_ratio).toBeUndefined();
+  });
+
+  it("keeps the stored size when the field comes back empty", () => {
+    const next = imageForm.fromFormData({ type: "image", image: "/a.png", size: 30 }, { size: 0 });
+    expect(next.size).toBe(30);
+  });
+
+  it("drops a stored height rather than carrying it forward", () => {
+    const next = imageForm.fromFormData(
+      { type: "image", image: "/a.png", size: 30, height: 12 },
+      { size: 30 },
+    );
+    expect((next as unknown as Record<string, unknown>).height).toBeUndefined();
   });
 });
