@@ -5,27 +5,6 @@
 An image element's stored geometry falls to a single number, and the card's DOM
 and styles are tidied around it.
 
-## What this document is, and what it is not
-
-**It describes what was built and nothing else.** It began life as the design for
-the four-corner distortion, and most of it described work that was never
-implemented — a `corners` key, a homography, a three-state tool picker, a ratio
-provider. That was cut back on 2026-09-02 rather than left standing, because a
-spec is the authority a plan argues from and one that describes unbuilt
-mechanisms invites them to be built. **The distortion gets a fresh spec, from
-scratch.**
-
-Two things from the removed sections were kept elsewhere rather than deleted, and
-whoever writes that spec should start from them:
-
-- the **`matrix3d` convexity measurement** — what Chromium actually does at and
-  past the boundary, and the three-inequality test that follows — in
-  `mem:picture-studio/1.6.0-handoff`;
-- the **handles episode**, in the same memory: why the resize handles were moved
-  out of the item wrapper, why that was wrong, and what it cost.
-
----
-
 ## 1. The config
 
 An image item carries `position`, `anchor` and `size`. Nothing else describes its
@@ -47,8 +26,8 @@ under a name that says what it is now that nothing sits beside it. An absent
 to see and to grab, small enough not to cover what is already placed.
 
 `height` disappears entirely, and **an image always keeps its own proportions**.
-Breaking them is not something a box can express; it is a quadrilateral, and it
-belongs to the distortion that is not here yet.
+Breaking them is not something a box can express: a stretched picture is a
+quadrilateral, and nothing on this line draws one.
 
 `normalizeImageSize` deliberately does **not** clamp. A size above 100 renders
 and round-trips, because clamping on the way out would rewrite the YAML of
