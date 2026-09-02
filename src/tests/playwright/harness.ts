@@ -264,7 +264,7 @@ export const root = (card: PictureStudioCard): ParentNode =>
   card.renderRoot as unknown as ParentNode;
 
 export const layer = (card: PictureStudioCard): HTMLElement =>
-  root(card).querySelector(".layer") as HTMLElement;
+  root(card).querySelector(".items") as HTMLElement;
 
 export const wrappers = (card: PictureStudioCard): HTMLElement[] =>
   Array.from(root(card).querySelectorAll(".item")) as HTMLElement[];

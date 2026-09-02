@@ -243,6 +243,24 @@ describe("mixed item families", () => {
   });
 });
 
+describe("DOM naming", () => {
+  it("names the layer for what it holds and the wrapper for what it carries", async () => {
+    const card = await mountCard({
+      type: CARD_TYPE,
+      image: "/bg.png",
+      items: [
+        { type: "element", config: { type: "image", image: "/a.png", size: 30 } },
+        { type: "element", config: { type: "state-icon", entity: "light.a" } },
+      ],
+    });
+    expect(card.renderRoot.querySelector(".items")).not.toBeNull();
+    expect(card.renderRoot.querySelector(".layer")).toBeNull();
+    const [first, second] = wrappers(card);
+    expect(first?.className).toBe("item element image");
+    expect(second?.className).toBe("item element icon");
+  });
+});
+
 describe("element tag routing", () => {
   it("mounts the label tag for a state-label item", async () => {
     const card = await mountCard({
@@ -1579,7 +1597,7 @@ describe("resize handles", () => {
     expect(wrapper.classList.contains("marker-bottom-right")).toBe(true);
 
     // Stub layout so the resize controller's pointerdown can start a gesture.
-    const layer = root(card).querySelector(".layer") as HTMLElement;
+    const layer = root(card).querySelector(".items") as HTMLElement;
     layer.getBoundingClientRect = () =>
       ({
         left: 0,
@@ -1650,7 +1668,7 @@ describe("resize handles", () => {
     const wrapper = wrappers(card)[0] as HTMLElement;
 
     // Stub layout so onPointerDown can set up gesture state.
-    const layer = root(card).querySelector(".layer") as HTMLElement;
+    const layer = root(card).querySelector(".items") as HTMLElement;
     layer.getBoundingClientRect = () =>
       ({
         left: 0,

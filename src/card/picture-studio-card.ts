@@ -3,6 +3,7 @@ import { activeEditor, registerCard, subscribeEditors } from "../broker";
 import {
   BACKGROUND_KEYS,
   EDITOR_TAG,
+  type ElementConfig,
   hasHeading,
   hasVisibility,
   ICON_TAG,
@@ -160,6 +161,13 @@ export const resetAdoptionStash = (): void => {
   adoptionStash = undefined;
 };
 
+/** Maps an element's config type to the CSS kind class word on its wrapper. */
+const ELEMENT_KIND_CLASS: Record<ElementConfig["type"], string> = {
+  "state-icon": "icon",
+  "state-label": "label",
+  image: "image",
+};
+
 export class PictureStudioCard extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -226,7 +234,7 @@ export class PictureStudioCard extends LitElement {
         ? { element: wrapper, index: Number(index) }
         : undefined;
     },
-    getSurface: () => this.renderRoot.querySelector(".layer"),
+    getSurface: () => this.renderRoot.querySelector(".items"),
     getAnchor: (index) => {
       const item = this._config?.items[index];
       if (!item || item.type === "unknown") return "auto";
@@ -247,7 +255,7 @@ export class PictureStudioCard extends LitElement {
 
   private _tools: Record<ToolId, Tool> = {
     resize: createResizeTool({
-      getSurface: () => this.renderRoot.querySelector(".layer"),
+      getSurface: () => this.renderRoot.querySelector(".items"),
       getAnchor: (index) => {
         const item = this._config?.items[index];
         if (!item || item.type === "unknown") return "auto";
@@ -332,7 +340,7 @@ export class PictureStudioCard extends LitElement {
    *
    * `rows: "auto"` is the only defensible height here — a number would add the
    * grid's `fit-rows` class, pinning the card to `rows × 64 - 8` px while the image
-   * keeps its own aspect ratio. The drag surface is `.layer`, stretched over the
+   * keeps its own aspect ratio. The drag surface is `.items`, stretched over the
    * background element in normal flow; it stays glued to the image only as long as
    * nothing forces the card's height. Same reasoning as hui-entities-card, whose
    * height is likewise content-driven; hui-iframe-card pins rows because an iframe
@@ -409,11 +417,11 @@ export class PictureStudioCard extends LitElement {
     // renderRoot does not exist before the first update; _syncEditing has
     // already flipped the reactive flag, so updated() will attach on the render
     // it schedules.
-    // Listeners go on .root, not on .layer: the layer is pointer-events: none,
+    // Listeners go on .root, not on .items: the items container is pointer-events: none,
     // so a press on the image never reaches it — only the badges' own events
     // bubble through. Listening one level up catches both, which is what lets a
     // press on the image clear the selection. The geometry still comes from
-    // .layer, through getSurface.
+    // .items, through getSurface.
     const root = this.hasUpdated ? this.renderRoot.querySelector(".root") : null;
     if (this.editing && root instanceof HTMLElement) {
       this._drag.attach(root);
@@ -578,7 +586,7 @@ export class PictureStudioCard extends LitElement {
   }
 
   private get _layer(): HTMLElement | null {
-    return this.renderRoot.querySelector(".layer");
+    return this.renderRoot.querySelector(".items");
   }
 
   /** Build the config object forwarded to the hui-image-element. */
@@ -746,7 +754,7 @@ export class PictureStudioCard extends LitElement {
         const el = helpers.createHuiElement(bgConfig);
         el.className = "background";
         this._bgElement = el;
-        root.insertBefore(el, root.querySelector(".layer"));
+        root.insertBefore(el, root.querySelector(".items"));
       }
     }
 
@@ -837,7 +845,10 @@ export class PictureStudioCard extends LitElement {
         }
 
         const wrapper = document.createElement("div");
-        wrapper.className = `item ${item.type}`;
+        wrapper.className =
+          item.type === "element"
+            ? `item element ${ELEMENT_KIND_CLASS[item.config.type]}`
+            : `item ${item.type}`;
         wrapper.dataset.index = String(index);
 
         if (this._hass) child.hass = this._hass;
@@ -1143,10 +1154,9 @@ export class PictureStudioCard extends LitElement {
       // on a child of a max-content box is cyclic — CSS resolves it as `auto`, so
       // an element sizing itself in % simply would not. The wrapper is ours.
       //
-      // Inline style rather than a class: `wrapper.className` is the item
-      // *family*, never the kind, so there is no `.item.image` to write a rule
-      // against — and inventing one would add a second channel saying what the
-      // config already says.
+      // Inline style rather than a class: the size is a number from the config,
+      // not one of a fixed set of classes, so it cannot be expressed as a
+      // selector anyway.
       if (item.type === "element" && item.config.type === "image") {
         const style = imageSizeStyle(item.config.size);
         wrapper.style.width = style.width;
@@ -1252,7 +1262,7 @@ export class PictureStudioCard extends LitElement {
             : nothing
         }
         <div class="root ${this.editing ? "editing" : ""} ${this.preview ? "previewing" : ""}">
-          <div class="layer"></div>
+          <div class="items"></div>
         </div>
       </ha-card>
     `;
@@ -1315,9 +1325,9 @@ export class PictureStudioCard extends LitElement {
     .editing .background {
       pointer-events: none;
     }
-    /* The layer is transparent to pointers; only the wrappers catch them, so
+    /* The items container is transparent to pointers; only the wrappers catch them, so
        the image stays clickable between badges. */
-    .layer {
+    .items {
       position: absolute;
       inset: 0;
       pointer-events: none;
