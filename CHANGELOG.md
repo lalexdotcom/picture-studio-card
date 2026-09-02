@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.6.0-beta.2 — unreleased
+
+### Changed
+
+- **An image now has one size instead of a width and a height, and it always
+  keeps its own proportions.** The setting is called **Size**, it is a slider
+  from 1 to 100 % of the background's width, and the picture's height follows
+  from its own shape. Everything that existed to break the proportions is gone
+  with the height: the four handles at the middle of each edge, **Shift** on a
+  corner, the **Keep proportions** checkbox, and the **Restore proportions**
+  button. Stretching a picture returns with the distortion, in a later
+  pre-release, where it will be one case of pulling the four corners around.
+  Dragging a corner keeps the proportions, and **Alt** still resizes around the
+  item's anchor.
+- **If you are testing `1.6.0-beta.1`, your images lose the size you gave
+  them.** The `width` and `height` keys are not read any more and are not
+  converted: an image falls back to a fifth of the background, and you set it
+  again with the new slider. This is a deliberate break between two
+  pre-releases of the same version; nobody on a stable release is affected.
+- A clickable image no longer grows slightly when the pointer is over it. On a
+  photograph that read as a rendering fault rather than as an answer to the
+  mouse. Icons and labels without a chrome still grow, and every clickable item
+  still shows a pointer cursor.
+
 ## 1.6.0-beta.1 — 2026-08-31
 
 ### Added
