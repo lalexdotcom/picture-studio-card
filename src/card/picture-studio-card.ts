@@ -1263,6 +1263,7 @@ export class PictureStudioCard extends LitElement {
         }
         <div class="root ${this.editing ? "editing" : ""} ${this.preview ? "previewing" : ""}">
           <div class="items"></div>
+          <div class="handles"></div>
         </div>
       </ha-card>
     `;
@@ -1328,6 +1329,16 @@ export class PictureStudioCard extends LitElement {
     /* The items container is transparent to pointers; only the wrappers catch them, so
        the image stays clickable between badges. */
     .items {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    /* The chrome's drawing surface: one layer above every item, filled by the
+       active tool and by nothing else. Last child of .root, so it paints above
+       .items by document order and needs no z-index.
+       It must contain NOTHING of its own — not even whitespace — because the
+       outline rule below asks whether it is :empty, and a text node counts. */
+    .handles {
       position: absolute;
       inset: 0;
       pointer-events: none;
@@ -1418,8 +1429,13 @@ export class PictureStudioCard extends LitElement {
     /* Twin ring lives in badge-list.ts under .item.selected (--error-color, for
        items that are selected but refused a form). Two lines, not worth a shared
        module — the comment is the link between them. */
-    .editing .item.selected,
-    .editing .item.dragging {
+    /* The outline speaks for the item only while the active tool draws nothing.
+       A tool that mounts anything into .handles owns the frame instead, and this
+       rule falls silent — which is the whole of spec decision 4. It is the common
+       case, not a fallback: tools apply to an image element and to nothing else,
+       so a badge, an icon and a label all come through here. */
+    .root:has(.handles:empty) .item.selected,
+    .root:has(.handles:empty) .item.dragging {
       outline: var(--psc-ring-width) solid var(--primary-color);
       outline-offset: var(--psc-ring-offset);
     }

@@ -1547,6 +1547,20 @@ describe("resize handles", () => {
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
   });
 
+  it("renders an empty handles layer, last inside .root", async () => {
+    const { card } = await editing();
+    (card as unknown as { selected?: number }).selected = 1;
+    await card.updateComplete;
+    const rootEl = root(card).querySelector(".root") as HTMLElement;
+    const layer = rootEl.querySelector(".handles") as HTMLElement;
+    expect(layer).toBeTruthy();
+    // :empty matches only with no child elements AND no text nodes. A newline in
+    // the Lit template would make the layer permanently non-empty and the
+    // outline fallback would never fire again.
+    expect(layer.childNodes.length).toBe(0);
+    expect(rootEl.lastElementChild).toBe(layer);
+  });
+
   it("names each handle's grip, which is what the hit test reads", async () => {
     const { card } = await editing();
     const [image] = wrappers(card);
