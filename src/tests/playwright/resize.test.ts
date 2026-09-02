@@ -47,7 +47,7 @@ const armed = async (config: unknown) => {
   );
   wrapper.dispatchEvent(new PointerEvent("pointerup", { pointerId: 9, button: 0, bubbles: true }));
   await card.updateComplete;
-  const handle = root(card).querySelector(".handle-bottom-right") as HTMLElement;
+  const handle = root(card).querySelector(".handles .handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
 };
 
@@ -103,25 +103,21 @@ it("stops at the background without distorting on the way", async () => {
  * The alignment claim, which only a real layout can make: a corner handle must
  * sit on the line the eye follows, and that line is not the item's box.
  *
- * The selection ring is an `outline` with an offset, and an outline is painted
- * OUTSIDE the border box: its centre line runs `outline-offset +
- * outline-width / 2` away from it. A handle placed at `-size / 2` is centred on
- * the border box instead. Measured in Chromium before the fix: every handle sat
- * 2 px inside the ring — a fifth of a 10 px handle, and visible.
- *
- * The ring's own numbers are read from the computed style rather than written
- * here, so this asserts that the two agree and not that either is 2px.
+ * The selection frame is an SVG whose box is grown by `--psc-ring-centre` on
+ * each side: an SVG stroke straddles its path, so the stroke's centre line falls
+ * exactly where the old CSS outline's centre line was. The handle centre is
+ * therefore the frame's edge — no arithmetic needed. Measured in Chromium before
+ * the fix: every handle sat 2 px inside the ring — a fifth of a 10 px handle,
+ * and visible.
  */
 it("centres every corner handle on the selection ring, not on the box it surrounds", async () => {
   const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 30));
   // Home Assistant always defines it; the harness does not, and without it the
-  // whole `outline` shorthand is invalid at computed-value time and falls back
-  // to `medium` (3px) with no style at all. Reading a ring nobody paints would
-  // have made this test assert against 2.5px of nothing.
+  // whole `stroke` shorthand is invalid at computed-value time and the frame is
+  // invisible. Reading a frame nobody paints would make this test assert nothing.
   card.style.setProperty("--primary-color", "#03a9f4");
-  const ring = getComputedStyle(wrapper);
-  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
-  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  if (frame.width === 0) throw new Error("the frame is not drawn");
   const box = wrapper.getBoundingClientRect();
   // Verifies that size: 30 was applied; a dead key would produce the 20 % default.
   expect(box.right - box.left).toBeCloseTo(0.3 * LAYER.width, 1);
@@ -131,11 +127,11 @@ it("centres every corner handle on the selection ring, not on the box it surroun
   };
 
   const corner = centre("top-left");
-  expect(corner.x).toBeCloseTo(box.left - out, 1);
-  expect(corner.y).toBeCloseTo(box.top - out, 1);
+  expect(corner.x).toBeCloseTo(frame.left, 1);
+  expect(corner.y).toBeCloseTo(frame.top, 1);
   const far = centre("bottom-right");
-  expect(far.x).toBeCloseTo(box.right + out, 1);
-  expect(far.y).toBeCloseTo(box.bottom + out, 1);
+  expect(far.x).toBeCloseTo(frame.right, 1);
+  expect(far.y).toBeCloseTo(frame.bottom, 1);
 });
 
 /**
@@ -144,21 +140,18 @@ it("centres every corner handle on the selection ring, not on the box it surroun
  * at mount time and never again — the "resizing" guard blocked every render,
  * and the same-element guard made the staleness total on release.
  *
- * Asserted against the wrapper's live rect so the numbers stay meaningful if
- * the fixture's size changes. Ring offset is read from computed style, as in
- * the alignment test above.
+ * Asserted against the frame's live box: the stroke's centre IS the frame's
+ * edge, so handle centres must equal frame corners exactly.
  */
 it("handles follow the item during a resize gesture", async () => {
-  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+  const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
   card.style.setProperty("--primary-color", "#03a9f4");
 
   await press(card, handle, { x: 80, y: 40 });
   await move(card, handle, { x: 160, y: 80 });
 
-  const rect = wrapper.getBoundingClientRect();
-  const ring = getComputedStyle(wrapper);
-  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
-  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
     const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
@@ -166,34 +159,31 @@ it("handles follow the item during a resize gesture", async () => {
   };
 
   const tl = centre("top-left");
-  expect(tl.x).toBeCloseTo(rect.left - out, 1);
-  expect(tl.y).toBeCloseTo(rect.top - out, 1);
+  expect(tl.x).toBeCloseTo(frame.left, 1);
+  expect(tl.y).toBeCloseTo(frame.top, 1);
   const br = centre("bottom-right");
-  expect(br.x).toBeCloseTo(rect.right + out, 1);
-  expect(br.y).toBeCloseTo(rect.bottom + out, 1);
+  expect(br.x).toBeCloseTo(frame.right, 1);
+  expect(br.y).toBeCloseTo(frame.bottom, 1);
 });
 
 /**
  * The same liveness claim, post-commit: after the gesture ends and the card
- * settles to the committed geometry, the handles must still be on the ring.
+ * settles to the committed geometry, the handles must still be on the frame.
  * In production the commit triggers setConfig which re-renders and calls
- * render() with the fresh rect; in the test environment the spy does not call
- * setConfig. With CSS-positioned handles the test still passes: the handles are
- * `position: absolute` children of the wrapper, so they follow the wrapper's
- * geometry — which after the release matches the committed rect exactly.
+ * render() with the fresh rect; in the test environment the spy intercepts the
+ * commit so setConfig is not called — but the frame was drawn during the gesture
+ * and stays until the tool is cleared, so the assertion still holds.
  */
 it("handles stay on the ring after a resize commits", async () => {
-  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+  const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
   card.style.setProperty("--primary-color", "#03a9f4");
 
   await press(card, handle, { x: 80, y: 40 });
   await move(card, handle, { x: 160, y: 80 });
   await release(card, handle, { x: 160, y: 80 });
 
-  const rect = wrapper.getBoundingClientRect();
-  const ring = getComputedStyle(wrapper);
-  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
-  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
     const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
@@ -201,17 +191,21 @@ it("handles stay on the ring after a resize commits", async () => {
   };
 
   const tl = centre("top-left");
-  expect(tl.x).toBeCloseTo(rect.left - out, 0);
-  expect(tl.y).toBeCloseTo(rect.top - out, 0);
+  expect(tl.x).toBeCloseTo(frame.left, 0);
+  expect(tl.y).toBeCloseTo(frame.top, 0);
   const br = centre("bottom-right");
-  expect(br.x).toBeCloseTo(rect.right + out, 0);
-  expect(br.y).toBeCloseTo(rect.bottom + out, 0);
+  expect(br.x).toBeCloseTo(frame.right, 0);
+  expect(br.y).toBeCloseTo(frame.bottom, 0);
 });
 
 /**
  * Body drag: moving an item via the drag controller must carry the handles
- * along. While the handles lived outside the wrapper, nothing repositioned them,
+ * along. While the handles lived inside the wrapper, nothing repositioned them,
  * so handles stayed at the item's pre-drag coordinates.
+ *
+ * The frame's box is now the reference: the tool re-writes the four CSS vars on
+ * every drag frame, so the frame moves with the item and the handle centres
+ * stay on the frame's corners.
  *
  * Pressing on the item body (not a handle) starts the drag. A 60 px move is
  * well past DRAG_THRESHOLD_PX so the position is written on every pointermove.
@@ -228,10 +222,8 @@ it("handles follow the item during a body drag", async () => {
   await press(card, wrapper, { x: cx, y: cy });
   await move(card, wrapper, { x: cx + 60, y: cy });
 
-  const rect = wrapper.getBoundingClientRect();
-  const ring = getComputedStyle(wrapper);
-  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
-  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
     const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
@@ -239,9 +231,65 @@ it("handles follow the item during a body drag", async () => {
   };
 
   const tl = centre("top-left");
-  expect(tl.x).toBeCloseTo(rect.left - out, 1);
-  expect(tl.y).toBeCloseTo(rect.top - out, 1);
+  expect(tl.x).toBeCloseTo(frame.left, 1);
+  expect(tl.y).toBeCloseTo(frame.top, 1);
   const br = centre("bottom-right");
-  expect(br.x).toBeCloseTo(rect.right + out, 1);
-  expect(br.y).toBeCloseTo(rect.bottom + out, 1);
+  expect(br.x).toBeCloseTo(frame.right, 1);
+  expect(br.y).toBeCloseTo(frame.bottom, 1);
+});
+
+/**
+ * The :has(.handles:empty) gate in action: a badge, which has no tool,
+ * keeps the CSS outline; an image, which the tool frames, loses it.
+ *
+ * This is the decision the whole design exists for — which of the two chrome
+ * paths speaks is settled by whether the layer is empty, not by the item type.
+ */
+it("outlines a selected badge and frames a selected image", async () => {
+  const card = await mountCard({
+    type: "custom:picture-studio",
+    image: "/local/plan.png",
+    items: [
+      {
+        type: "badge",
+        position: { top: "10%", left: "10%" },
+        config: { type: "entity", entity: "light.a" },
+      },
+      {
+        type: "element",
+        position: { top: "0%", left: "0%" },
+        anchor: "top-left",
+        config: { type: "image", image: "/wide-2x1.png", size: 20 },
+      },
+    ],
+  });
+  await enterEditing(card);
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  const allWrappers = wrappers(card);
+  const badgeWrapper = allWrappers[0] as HTMLElement;
+  const imageWrapper = allWrappers[1] as HTMLElement;
+
+  // Select the badge: the tool draws nothing, so the layer is empty and the
+  // outline speaks.
+  badgeWrapper.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerId: 9, button: 0, bubbles: true }),
+  );
+  badgeWrapper.dispatchEvent(
+    new PointerEvent("pointerup", { pointerId: 9, button: 0, bubbles: true }),
+  );
+  await card.updateComplete;
+  expect(getComputedStyle(badgeWrapper).outlineStyle).not.toBe("none");
+  expect(root(card).querySelector(".handles")?.childElementCount).toBe(0);
+
+  // Select the image: the tool draws, so the outline falls silent.
+  imageWrapper.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerId: 9, button: 0, bubbles: true }),
+  );
+  imageWrapper.dispatchEvent(
+    new PointerEvent("pointerup", { pointerId: 9, button: 0, bubbles: true }),
+  );
+  await card.updateComplete;
+  expect(getComputedStyle(imageWrapper).outlineStyle).toBe("none");
+  expect(root(card).querySelector(".handles .frame")).toBeTruthy();
 });

@@ -1541,9 +1541,12 @@ describe("resize handles", () => {
   it("builds four corner handles on the image and none on the icon", async () => {
     const { card } = await editing();
     const [image, icon] = wrappers(card);
-    // Handles are CSS-positioned children of the selected image wrapper.
-    expect(image?.querySelectorAll(".handle")).toHaveLength(4);
-    // The icon (index 1) is not resizable; its wrapper has no handles.
+    const layer = root(card).querySelector(".handles") as HTMLElement;
+    // Handles are now mounted in the shared layer, not inside the wrapper.
+    expect(layer.querySelectorAll(".handle")).toHaveLength(4);
+    // The wrapper itself carries no handles — they live in the layer.
+    expect(image?.querySelectorAll(".handle")).toHaveLength(0);
+    // The icon (index 1) is not resizable; switching selection would clear the layer.
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
   });
 
@@ -1563,8 +1566,8 @@ describe("resize handles", () => {
 
   it("names each handle's grip, which is what the hit test reads", async () => {
     const { card } = await editing();
-    const [image] = wrappers(card);
-    const grips = [...(image?.querySelectorAll(".handle") ?? [])].map(
+    const layer = root(card).querySelector(".handles") as HTMLElement;
+    const grips = [...layer.querySelectorAll(".handle")].map(
       (h) => (h as HTMLElement).dataset.grip,
     );
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
@@ -1577,7 +1580,7 @@ describe("resize handles", () => {
     // shows them, and position:absolute keeps mounting one from shifting any
     // wrapper's box.
     const rules = cssRules(PictureStudioCard.styles);
-    expect(rules.get(".handle")).toMatch("position: absolute");
+    expect(rules.get(".handles .handle")).toMatch("position: absolute");
     expect(rules.get(".editing .item.selected > .handle")).toBeUndefined();
   });
 

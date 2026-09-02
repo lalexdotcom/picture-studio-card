@@ -275,6 +275,7 @@ export class PictureStudioCard extends LitElement {
         if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
         return item.config;
       },
+      getWrapper: (index) => this._wrappers[index],
       onCommit: (index, size, position) => activeEditor()?.patchSize(index, size, position),
     }),
     distort: createDistortTool(),
@@ -438,9 +439,10 @@ export class PictureStudioCard extends LitElement {
     // press on the image clear the selection. The geometry still comes from
     // .items, through getSurface.
     const root = this.hasUpdated ? this.renderRoot.querySelector(".root") : null;
-    if (this.editing && root instanceof HTMLElement) {
+    const layer = this.hasUpdated ? this.renderRoot.querySelector(".handles") : null;
+    if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
       this._drag.attach(root);
-      this._activeTool.attach(root);
+      this._activeTool.attach(root, layer);
       this._relayout.observe(root);
     } else {
       this._drag.detach();
@@ -585,8 +587,9 @@ export class PictureStudioCard extends LitElement {
         this._tools[oldToolId].detach();
       }
       const root = this.renderRoot.querySelector(".root");
-      if (this.editing && root instanceof HTMLElement) {
-        this._activeTool.attach(root);
+      const layer = this.renderRoot.querySelector(".handles");
+      if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
+        this._activeTool.attach(root, layer);
         this._relayout.observe(root);
       }
     }
@@ -1555,17 +1558,12 @@ export class PictureStudioCard extends LitElement {
     .editing .item > * {
       pointer-events: none;
     }
-    /* Handles are mounted by JS on the selected wrapper only, so the old
-       display:none / display:block pair collapses into a single rule.
-       position:absolute is load-bearing: an out-of-flow child cannot shift the
-       wrapper's getBoundingClientRect, which is what both gesture controllers
-       read. */
-    .handle {
+    /* Everything the tool mounts is placed from the four numbers it writes on
+       the layer, so the stylesheet keeps every distance the chrome is made of
+       and TypeScript holds none of them. An overridden --psc-handle-size or
+       ring width still moves all four handles and the frame together. */
+    .handles .handle {
       position: absolute;
-      /* Half the handle, plus the distance the ring stands off the box: the
-         handle's centre then lands ON the ring instead of on the edge the ring
-         surrounds. Derived here, on the handle itself, so an overridden
-         --psc-handle-size in scope is honoured. */
       --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
       width: var(--psc-handle-size, 10px);
       height: var(--psc-handle-size, 10px);
@@ -1574,60 +1572,55 @@ export class PictureStudioCard extends LitElement {
       border: 2px solid var(--primary-color);
       border-radius: 2px;
       touch-action: none;
-    }
-    /* Overrides .editing .item > *, which mutes children so a badge never
-       sees a click. A handle is the exception: it is the target. The handle
-       rule carries one more class (0,3,0 vs 0,2,0), so specificity wins. */
-    .editing .item > .handle {
       pointer-events: auto;
     }
-    /* Handles exist only where mounted, so the .editing .item.selected >
-       prefix is now redundant. */
-    .handle-top-left {
-      top: var(--psc-handle-outset);
-      left: var(--psc-handle-outset);
+    .handles .handle-top-left,
+    .handles .handle-bottom-left {
+      left: calc(var(--item-x) * 1px + var(--psc-handle-outset));
+    }
+    .handles .handle-top-right,
+    .handles .handle-bottom-right {
+      /* The right edge uses ring-centre with a positive sign: the handle must
+         stick out to the right just as the left-edge handle sticks out to the
+         left. --psc-handle-outset subtracts ring-centre, which is right for the
+         start edges but wrong here — so the formula is stated explicitly. */
+      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+    }
+    .handles .handle-top-left,
+    .handles .handle-top-right {
+      top: calc(var(--item-y) * 1px + var(--psc-handle-outset));
+    }
+    .handles .handle-bottom-left,
+    .handles .handle-bottom-right {
+      /* Same reasoning as the right-edge rule above, for the bottom edge. */
+      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+    }
+    .handles .handle-top-left,
+    .handles .handle-bottom-right {
       cursor: nwse-resize;
     }
-    .handle-top-right {
-      top: var(--psc-handle-outset);
-      right: var(--psc-handle-outset);
+    .handles .handle-top-right,
+    .handles .handle-bottom-left {
       cursor: nesw-resize;
     }
-    .handle-bottom-left {
-      bottom: var(--psc-handle-outset);
-      left: var(--psc-handle-outset);
-      cursor: nesw-resize;
+    /* The frame stands where the outline stood: an SVG stroke straddles its
+       path, so a box grown by --psc-ring-centre on each side puts the line's
+       centre exactly on the outline's old centre line. overflow: visible is
+       what lets the outer half of the stroke paint; SVG clips to its viewport
+       otherwise. */
+    .handles .frame {
+      position: absolute;
+      overflow: visible;
+      pointer-events: none;
+      left: calc(var(--item-x) * 1px - var(--psc-ring-centre));
+      top: calc(var(--item-y) * 1px - var(--psc-ring-centre));
+      width: calc(var(--item-w) * 1px + 2 * var(--psc-ring-centre));
+      height: calc(var(--item-h) * 1px + 2 * var(--psc-ring-centre));
     }
-    .handle-bottom-right {
-      bottom: var(--psc-handle-outset);
-      right: var(--psc-handle-outset);
-      cursor: nwse-resize;
-    }
-    /* A side handle is the same square as a corner — decided over a longer
-       pill shape, so that eight handles read as one family. Centred on its
-       edge like the corners, which is also why the floor did not have to move:
-       the clearance bound is W >= 2 * handle size either way. */
-    .handle-top,
-    .handle-bottom {
-      left: calc(50% - var(--psc-handle-size, 10px) / 2);
-      cursor: ns-resize;
-    }
-    .handle-left,
-    .handle-right {
-      top: calc(50% - var(--psc-handle-size, 10px) / 2);
-      cursor: ew-resize;
-    }
-    .handle-top {
-      top: var(--psc-handle-outset);
-    }
-    .handle-bottom {
-      bottom: var(--psc-handle-outset);
-    }
-    .handle-left {
-      left: var(--psc-handle-outset);
-    }
-    .handle-right {
-      right: var(--psc-handle-outset);
+    .handles .frame rect {
+      fill: none;
+      stroke: var(--primary-color);
+      stroke-width: var(--psc-ring-width);
     }
   `;
 }
