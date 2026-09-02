@@ -41,5 +41,3 @@ describe("the hover, without a chrome", () => {
     expect(rules.get(":host(:not([chrome])) .chrome::after")).toBeUndefined();
   });
 });
-
-
