@@ -725,7 +725,7 @@ The `.handle` rule itself keeps its size, border, radius and the
 }
 .handles .handle-top-right,
 .handles .handle-bottom-right {
-  left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-handle-outset));
+  left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-handle-outset)); /* WRONG — see note below */
 }
 .handles .handle-top-left,
 .handles .handle-top-right {
@@ -733,7 +733,7 @@ The `.handle` rule itself keeps its size, border, radius and the
 }
 .handles .handle-bottom-left,
 .handles .handle-bottom-right {
-  top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-handle-outset));
+  top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-handle-outset)); /* WRONG — see note below */
 }
 .handles .handle-top-left,
 .handles .handle-bottom-right {
@@ -762,6 +762,24 @@ The `.handle` rule itself keeps its size, border, radius and the
   stroke-width: var(--psc-ring-width);
 }
 ```
+
+> **Correction (filed during whole-branch review).** The two trailing-edge formulas marked `WRONG` above put each handle centre `2 * --psc-ring-centre` (4 px at the default) short of the frame's right and bottom edges. `--psc-handle-outset` is `calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre))` — it already subtracts `--psc-ring-centre`, which is correct for start edges but wrong for trailing ones, where the sign on that term must be reversed. The implementer caught this and wrote an explicit `calc()` in each case; a reviewer verified the arithmetic and confirmed the four handle centres land exactly on the frame's four corners. The shipped rules are:
+>
+> ```css
+> .handles .handle-top-right,
+> .handles .handle-bottom-right {
+>   /* The right edge uses ring-centre with a positive sign: the handle must
+>      stick out to the right just as the left-edge handle sticks out to the
+>      left. --psc-handle-outset subtracts ring-centre, which is right for the
+>      start edges but wrong here — so the formula is stated explicitly. */
+>   left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+> }
+> .handles .handle-bottom-left,
+> .handles .handle-bottom-right {
+>   /* Same reasoning as the right-edge rule above, for the bottom edge. */
+>   top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+> }
+> ```
 
 - [ ] **Step 6: Hand the layer to the tool, and give it `getWrapper`**
 
