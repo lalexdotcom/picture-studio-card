@@ -31,11 +31,13 @@ export const chromeFillStyles: CSSResult = css`
  * clipped every chromeless icon into a circle.
  */
 /**
- * The pointer feedback, one recipe for every element kind — which is what makes
+ * The hover feedback, one recipe for every element kind — which is what makes
  * an icon and a label standing on the same picture answer the mouse the same
  * way.
  *
- * Two treatments, and which one applies is decided by what the item is made of
+ * The cursor itself lives in the card (`.item:has(> [clickable]) { cursor: pointer; }`),
+ * not here: the card decides the pointing affordance, the item decides what it looks
+ * like under the pointer. Two treatments remain, decided by what the item is made of
  * rather than by a setting. **With a chrome**, there is a surface to tint, so it
  * takes a veil of the item's own colour — Home Assistant's badge recipe, whose
  * ripple is 4% of the badge's colour and 12% while pressed. **Without a chrome**,
@@ -59,9 +61,6 @@ export const chromeFillStyles: CSSResult = css`
  * while the editor is open.
  */
 export const interactionStyles: CSSResult = css`
-  :host([clickable]) {
-    cursor: pointer;
-  }
   /* The veil. Present whenever a chrome is, transparent until the mouse arrives,
      so only its opacity animates — nothing to re-rasterize. */
   :host([chrome]) .chrome::after {

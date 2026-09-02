@@ -1412,6 +1412,14 @@ export class PictureStudioCard extends LitElement {
        round trip can each cost a frame. No transition anywhere, for the same
        reason — a re-entry would fade in from zero and turn a one-frame gap into
        a visible flash. */
+    /* The card decides the affordance of pointing; the item decides whether it
+       is clickable and what it looks like under the pointer. :has rather than a
+       class the card would have to keep in sync: the element already carries the
+       fact, on itself. Home Assistant's badges have no such attribute and keep
+       the cursor Home Assistant gives them. */
+    .item:has(> [clickable]) {
+      cursor: pointer;
+    }
     .editing .item:hover {
       box-shadow: 0 0 0 4px rgba(var(--rgb-primary-color, 3, 169, 244), 0.35);
     }

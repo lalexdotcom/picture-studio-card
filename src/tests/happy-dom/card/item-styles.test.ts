@@ -42,8 +42,4 @@ describe("the hover, without a chrome", () => {
   });
 });
 
-describe("the cursor", () => {
-  it("is the one treatment that does not depend on the chrome", () => {
-    expect(rules.get(":host([clickable])")).toContain("cursor: pointer");
-  });
-});
+

@@ -7,7 +7,6 @@ import { ratioIsForced } from "../image-size";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import type { HomeAssistant } from "../types";
 import { bindActions, isClickable, relayActions } from "./item-actions";
-import { interactionStyles } from "./item-styles";
 
 /**
  * Home Assistant's shared image renderer — verified against HA frontend build
@@ -347,8 +346,13 @@ export class PictureStudioImage extends LitElement {
   }
 
   static styles = [
-    interactionStyles,
     css`
+      /* An image opts out of interactionStyles: a glyph that grows is an answer
+         to the pointer; a photograph that grows is a rendering defect. Leaving
+         transform free on this host also lets the second plan place a matrix3d
+         here without fighting the grow transition. The cursor is still given by
+         the card (.item:has(> [clickable])) since the element sets the clickable
+         attribute on itself. */
       /* Every link of the chain is ours, which is the whole reason this element
          exists rather than a hui-image-element: the wrapper's box reaches the
          <img> because nothing unstyled sits between them. */
