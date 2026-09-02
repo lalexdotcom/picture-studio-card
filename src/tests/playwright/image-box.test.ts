@@ -10,7 +10,7 @@ afterEach(cleanup);
  * `HuiImageStub` which aspect ratio to apply — that is the harness convention
  * that makes keep-ratio assertions precise without touching production code.
  */
-const imageCard = (image: string, width: number): unknown => ({
+const imageCard = (image: string, size: number): unknown => ({
   type: "custom:picture-studio",
   image: "/local/plan.png",
   items: [
@@ -20,7 +20,7 @@ const imageCard = (image: string, width: number): unknown => ({
       config: {
         type: "image",
         image,
-        width,
+        size,
       },
     },
   ],
@@ -33,11 +33,11 @@ const imageCard = (image: string, width: number): unknown => ({
  * instead of letting it grow five times past it.
  */
 it("a 1:10 banner in keep-ratio mode is bounded to the layer height, not ten times the width", async () => {
-  // width: 20 % of 400 px = 80 px; unclamped height = 80 × 10 = 800 px;
+  // size: 30 % of 400 px = 120 px; unclamped height = 120 × 10 = 1200 px;
   // max-height: 100% of layer (300 px) clamps the wrapper to 300 px.
-  const card = await mountCard(imageCard("/banner-1x10.png", 20));
+  const card = await mountCard(imageCard("/banner-1x10.png", 30));
   const rect = rectInLayer(card, wrappers(card)[0] as Element);
 
-  expect(rect.width).toBeCloseTo(0.2 * LAYER.width, 3);
+  expect(rect.width).toBeCloseTo(0.3 * LAYER.width, 3);
   expect(rect.height).toBeCloseTo(LAYER.height, 3);
 });

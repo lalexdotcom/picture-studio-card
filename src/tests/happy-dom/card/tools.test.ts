@@ -174,6 +174,7 @@ describe("createResizeTool", () => {
 
   it("resolves a hit from the handle's own index, not from an ancestor item", () => {
     const tool = createResizeTool(options);
+    tool.attach(root);
     tool.render({ element: wrapperA, index: 0 });
     const handle = handles.querySelector(".handle-top-left") as HTMLElement;
     expect(handle.dataset.index).toBe("0");

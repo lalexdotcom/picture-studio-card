@@ -1169,7 +1169,7 @@ export class PictureStudioCard extends LitElement {
         const style = imageSizeStyle(item.config.size);
         wrapper.style.width = style.width;
         wrapper.style.height = "";
-        wrapper.style.maxHeight = "100%";
+        wrapper.style.maxHeight = style.maxHeight;
       }
     });
   }

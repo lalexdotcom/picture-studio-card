@@ -14,7 +14,7 @@ import type { ElementActions } from "./types";
  *
  * It lives at the root rather than under `editor/` because both sides read it
  * and neither may import the other — `card/` never imports `editor/`, and the
- * reverse holds too. `image-box.ts` and its `ratioIsForced` are the precedent.
+ * reverse holds too. `image-size.ts` and its `ratioIsForced` are the precedent.
  *
  * Three places read it, and they must never disagree:
  *

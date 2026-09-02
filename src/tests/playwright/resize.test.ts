@@ -25,7 +25,7 @@ afterEach(cleanup);
  * harness's `HuiImageStub` reads to apply an aspect ratio — which is what makes
  * a keep-ratio assertion precise without touching production code.
  */
-const imageCard = (image: string, width: number): unknown => ({
+const imageCard = (image: string, size: number): unknown => ({
   type: "custom:picture-studio",
   image: "/local/plan.png",
   items: [
@@ -33,7 +33,7 @@ const imageCard = (image: string, width: number): unknown => ({
       type: "element",
       position: { top: "0%", left: "0%" },
       anchor: "top-left",
-      config: { type: "image", image, width },
+      config: { type: "image", image, size },
     },
   ],
 });
@@ -115,7 +115,7 @@ it("stops at the background without distorting on the way", async () => {
  * here, so this asserts that the two agree and not that either is 2px.
  */
 it("centres every corner handle on the selection ring, not on the box it surrounds", async () => {
-  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 30));
   // Home Assistant always defines it; the harness does not, and without it the
   // whole `outline` shorthand is invalid at computed-value time and falls back
   // to `medium` (3px) with no style at all. Reading a ring nobody paints would
@@ -125,6 +125,8 @@ it("centres every corner handle on the selection ring, not on the box it surroun
   if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
   const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
   const box = wrapper.getBoundingClientRect();
+  // Verifies that size: 30 was applied; a dead key would produce the 20 % default.
+  expect(box.right - box.left).toBeCloseTo(0.3 * LAYER.width, 1);
   const centre = (grip: string): { x: number; y: number } => {
     // Handles live in the shared .handles node (inside .items), not inside the
     // wrapper; query the card's render root.
