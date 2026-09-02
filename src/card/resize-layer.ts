@@ -37,6 +37,14 @@ export interface ResizeOptions {
   getPosition(index: number): Position;
   getConfig(index: number): (ImageSizing & LiveCameraKeys) | undefined;
   onCommit(index: number, size: number, position?: Position): void;
+  /**
+   * Called once per applied frame, after the wrapper's pixels are written.
+   *
+   * The controller does not know what a handle is and must not learn: this
+   * says "the box moved", and whoever cares redraws. `createResizeTool` is
+   * what passes a closure calling its own `render`.
+   */
+  onFrame?(): void;
 }
 
 /** One axis of the gesture, kept in pixels for its whole length. */
@@ -326,6 +334,8 @@ export const createResizeController = (options: ResizeOptions) => {
       state.y.lead = edgeAt(fixedY, state.y.size, state.y.trailing as boolean, fy).leading;
       el.style.top = `${state.y.lead}px`;
     }
+
+    options.onFrame?.();
   };
 
   const onPointerMove = (ev: PointerEvent): void => {

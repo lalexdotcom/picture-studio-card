@@ -1738,6 +1738,62 @@ describe("resize handles", () => {
 
     expect(wrapper.style.height).toBe(heightAfterGestureStart);
   });
+
+  it("redraws the active tool while a different item is dragged", async () => {
+    const { card } = await editing();
+    let renders = 0;
+    const tools = (
+      card as unknown as {
+        _tools: Record<string, { render(t: unknown): void }>;
+      }
+    )._tools;
+    const resizeTool = tools.resize;
+    if (!resizeTool) throw new Error("resize tool not found");
+    const real = resizeTool.render.bind(resizeTool);
+    resizeTool.render = (t: unknown) => {
+      renders += 1;
+      real(t);
+    };
+
+    const surface = root(card).querySelector(".items") as HTMLElement;
+    surface.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const icon = wrappers(card)[1] as HTMLElement;
+    icon.setPointerCapture = () => undefined;
+    icon.releasePointerCapture = () => undefined;
+    icon.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        pointerId: 7,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+        bubbles: true,
+      }),
+    );
+    icon.dispatchEvent(
+      new PointerEvent("pointermove", { pointerId: 7, clientX: 130, clientY: 120, bubbles: true }),
+    );
+    expect(renders).toBeGreaterThan(0);
+    icon.dispatchEvent(
+      new PointerEvent("pointerup", {
+        pointerId: 7,
+        button: 0,
+        clientX: 130,
+        clientY: 120,
+        bubbles: true,
+      }),
+    );
+  });
 });
 
 describe("a rebuilt card takes over its predecessor's nodes", () => {

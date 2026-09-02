@@ -57,7 +57,17 @@ const hit = (target: EventTarget | null): ResizeHit | undefined => {
  * fingers — one dragging on the picture, one tapping a row in the editor's list.
  */
 export const createResizeTool = (options: ResizeToolOptions): Tool => {
-  const controller = createResizeController({ ...options, getHandle: (t) => hit(t) });
+  let target: ToolTarget | undefined;
+  const controller = createResizeController({
+    ...options,
+    getHandle: (t) => hit(t),
+    // The controller announces that it wrote a frame; the tool is what knows
+    // there is something to move. `target` is the last one `render` received,
+    // which a gesture cannot change: a gesture is bounded by one selection.
+    onFrame: () => {
+      tool.render(target);
+    },
+  });
   let mounted: HTMLElement | undefined;
 
   const unmount = (): void => {
@@ -67,10 +77,11 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     mounted = undefined;
   };
 
-  return {
+  const tool: Tool = {
     id: "resize",
 
-    render(target: ToolTarget | undefined): void {
+    render(t: ToolTarget | undefined): void {
+      target = t;
       if (controller.resizingIndex() !== undefined) return;
       const config = target ? options.getConfig(target.index) : undefined;
       if (mounted === target?.element) return;
@@ -96,4 +107,6 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
 
     gestureIndex: controller.resizingIndex,
   };
+
+  return tool;
 };

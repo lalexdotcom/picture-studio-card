@@ -41,7 +41,7 @@ import type {
 import { createDragController } from "./drag-layer";
 import { createDistortTool } from "./tools/distort-tool";
 import { createResizeTool } from "./tools/resize-tool";
-import { DEFAULT_TOOL, type Tool, type ToolId, type ToolTarget } from "./tools/tool";
+import { DEFAULT_TOOL, type Tool, type ToolId } from "./tools/tool";
 
 /**
  * The slice of `hui-card` a probe uses. Declared rather than imported: it is
@@ -249,6 +249,11 @@ export class PictureStudioCard extends LitElement {
       if (wrapper?.classList.contains("conditional")) {
         this._applyMarkerCorner(wrapper, position);
       }
+      // Unconditional, and `index` is deliberately ignored: the tool draws the
+      // SELECTED item, which is not necessarily the one under the finger — an
+      // item can be dragged while another is selected, since the selection only
+      // arrives at the release.
+      this._renderActiveTool();
     },
     onSelect: (index) => activeEditor()?.select(index, "picture"),
   });
@@ -274,6 +279,16 @@ export class PictureStudioCard extends LitElement {
     }),
     distort: createDistortTool(),
   };
+
+  /**
+   * The card changing width, the background resolving its natural height, a
+   * theme swapping its tokens: layout used to move the handles for free, and
+   * now nobody would call anything at all. This is the only mechanism in the
+   * design that has no existing counterpart.
+   */
+  private _relayout = new ResizeObserver(() => {
+    this._renderActiveTool();
+  });
 
   private get _activeTool(): Tool {
     return this._tools[this.tool];
@@ -426,9 +441,11 @@ export class PictureStudioCard extends LitElement {
     if (this.editing && root instanceof HTMLElement) {
       this._drag.attach(root);
       this._activeTool.attach(root);
+      this._relayout.observe(root);
     } else {
       this._drag.detach();
       this._activeTool.detach();
+      this._relayout.disconnect();
     }
 
     // Registered on the same condition the drag is armed on, so the editor only
@@ -501,6 +518,7 @@ export class PictureStudioCard extends LitElement {
     // accumulates two orphaned window listeners per commit, each holding a
     // reference to a dead element's state.
     this._activeTool.detach();
+    this._relayout.disconnect();
   }
 
   protected updated(changed: PropertyValues): void {
@@ -569,6 +587,7 @@ export class PictureStudioCard extends LitElement {
       const root = this.renderRoot.querySelector(".root");
       if (this.editing && root instanceof HTMLElement) {
         this._activeTool.attach(root);
+        this._relayout.observe(root);
       }
     }
 
@@ -576,12 +595,7 @@ export class PictureStudioCard extends LitElement {
     // tool changes. The config case is handled inside _syncItems, which rebuilds
     // wrappers asynchronously before calling render there.
     if (changed.has("selected") || changed.has("tool")) {
-      const sel = this.selected;
-      const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
-      const target: ToolTarget | undefined = wrapper
-        ? { element: wrapper, index: sel as number }
-        : undefined;
-      this._activeTool.render(target);
+      this._renderActiveTool();
     }
   }
 
@@ -881,9 +895,7 @@ export class PictureStudioCard extends LitElement {
     this._applyPositions(items);
     // Render after wrappers are settled: if the shape changed, the above rebuilt
     // the DOM asynchronously and updated() ran before the new wrappers existed.
-    const sel = this.selected;
-    const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
-    this._activeTool.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
+    this._renderActiveTool();
   }
 
   private _createChild(
@@ -1164,6 +1176,17 @@ export class PictureStudioCard extends LitElement {
         wrapper.style.maxHeight = style.maxHeight;
       }
     });
+  }
+
+  /**
+   * The one place a ToolTarget is built. Everything that can move an item's box
+   * comes through here: the two gestures, the commit, the selection, and the
+   * relayout nobody announces.
+   */
+  private _renderActiveTool(): void {
+    const sel = this.selected;
+    const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
+    this._activeTool.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
   }
 
   /**
