@@ -210,7 +210,7 @@ it("handles stay on the ring after a resize commits", async () => {
 
 /**
  * Body drag: moving an item via the drag controller must carry the handles
- * along. Before the fix, the drag's onMove callback never called reposition(),
+ * along. While the handles lived outside the wrapper, nothing repositioned them,
  * so handles stayed at the item's pre-drag coordinates.
  *
  * Pressing on the item body (not a handle) starts the drag. A 60 px move is
