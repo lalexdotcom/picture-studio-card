@@ -40,9 +40,10 @@ export type ResizeToolOptions = Omit<ResizeOptions, "getHandle"> & {
  * shared node never touches the node holding the capture, and the hit is
  * resolved once at `pointerdown` and kept in the gesture's state.
  *
- * The gesture guard below is a belt, not the argument: it covers the one case
- * the structure does not, a selection changing mid-gesture from two fingers —
- * one dragging on the picture, one tapping a row in the editor's list.
+ * The mounting guard inside `render` is a belt, not the argument: it covers
+ * the one case the structure does not, a selection changing mid-gesture from
+ * two fingers — one dragging on the picture, one tapping a row in the editor's
+ * list. Positioning still happens even while the guard skips the mount.
  */
 export const createResizeTool = (options: ResizeToolOptions): Tool => {
   /**
@@ -66,8 +67,57 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     return element ? { element, index: Number(index), grip } : undefined;
   };
 
-  const controller = createResizeController({ ...options, getHandle: (t) => hit(t) });
+  /**
+   * Writes `left` and `top` on the four handles already in the DOM so they
+   * sit on the ring of `element`'s current bounding box. Reads the rects and
+   * CSS token values each time it is called; does not touch the DOM's shape.
+   */
+  const position = (element: HTMLElement): void => {
+    const handles = options.getHandles();
+    if (!handles) return;
+
+    const rect = element.getBoundingClientRect();
+    const surfaceRect = options.getSurface()?.getBoundingClientRect();
+
+    // Read ring and handle parameters from inherited CSS custom properties.
+    // --psc-ring-offset and --psc-ring-width are defined on :host and inherit
+    // to every node in the shadow DOM; --psc-handle-size defaults to 10px.
+    const cs = getComputedStyle(handles);
+    const ringOffset = parseFloat(cs.getPropertyValue("--psc-ring-offset")) || 0;
+    const ringWidth = parseFloat(cs.getPropertyValue("--psc-ring-width")) || 0;
+    const ringCentre = ringOffset + ringWidth / 2;
+    const handleSize = parseFloat(cs.getPropertyValue("--psc-handle-size")) || 10;
+    // outset reproduces --psc-handle-outset exactly: -handleSize/2 - ringCentre.
+    const outset = -handleSize / 2 - ringCentre;
+
+    // Wrapper position in the surface's coordinate space, or zero when layout
+    // is unavailable (happy-dom). The Playwright suite is the live proof.
+    const wLeft = surfaceRect ? rect.left - surfaceRect.left : 0;
+    const wTop = surfaceRect ? rect.top - surfaceRect.top : 0;
+
+    for (const grip of CORNER_GRIPS) {
+      const handle = handles.querySelector<HTMLElement>(`.handle-${grip}`);
+      if (!handle) continue;
+      // Position each handle in pixels, reproducing what the deleted
+      // .handle-<grip> CSS rules produced when the handle lived inside .item.
+      const isLeft = grip === "top-left" || grip === "bottom-left";
+      const isTop = grip.startsWith("top");
+      handle.style.left = `${isLeft ? wLeft + outset : wLeft + rect.width - outset - handleSize}px`;
+      handle.style.top = `${isTop ? wTop + outset : wTop + rect.height - outset - handleSize}px`;
+    }
+  };
+
   let mounted: HTMLElement | undefined;
+
+  const reposition = (): void => {
+    if (mounted) position(mounted);
+  };
+
+  const controller = createResizeController({
+    ...options,
+    getHandle: (t) => hit(t),
+    onLiveBox: reposition,
+  });
 
   const unmount = (): void => {
     options
@@ -82,51 +132,41 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
   return {
     id: "resize",
 
+    /**
+     * Mounts handles when the selection changes and no gesture is live; positions
+     * them on every call so they track the item's current box.
+     *
+     * Mounting during a live gesture is skipped — DOM churn under a captured
+     * pointer corrupts the browser's pointer-capture bookkeeping and can drop
+     * events — but positioning never is: the controller calls `onLiveBox` (which
+     * delegates here) on every pointermove so that handles follow the live box in
+     * real time.
+     */
     render(target: ToolTarget | undefined): void {
-      if (controller.resizingIndex() !== undefined) return;
-      const config = target ? options.getConfig(target.index) : undefined;
-      if (mounted === target?.element) return;
-      unmount();
-      if (!target || !config) return;
+      const resizing = controller.resizingIndex() !== undefined;
 
-      const handles = options.getHandles();
-      if (!handles) return;
-
-      const rect = target.element.getBoundingClientRect();
-      const surfaceRect = options.getSurface()?.getBoundingClientRect();
-
-      // Read ring and handle parameters from inherited CSS custom properties.
-      // --psc-ring-offset and --psc-ring-width are defined on :host and inherit
-      // to every node in the shadow DOM; --psc-handle-size defaults to 10px.
-      const cs = getComputedStyle(handles);
-      const ringOffset = parseFloat(cs.getPropertyValue("--psc-ring-offset")) || 0;
-      const ringWidth = parseFloat(cs.getPropertyValue("--psc-ring-width")) || 0;
-      const ringCentre = ringOffset + ringWidth / 2;
-      const handleSize = parseFloat(cs.getPropertyValue("--psc-handle-size")) || 10;
-      // outset reproduces --psc-handle-outset exactly: -handleSize/2 - ringCentre.
-      const outset = -handleSize / 2 - ringCentre;
-
-      // Wrapper position in the surface's coordinate space, or zero when layout
-      // is unavailable (happy-dom). The Playwright suite is the live proof.
-      const wLeft = surfaceRect ? rect.left - surfaceRect.left : 0;
-      const wTop = surfaceRect ? rect.top - surfaceRect.top : 0;
-
-      for (const grip of CORNER_GRIPS) {
-        const handle = document.createElement("div");
-        handle.className = `handle handle-${grip}`;
-        handle.dataset.grip = grip;
-        handle.dataset.index = String(target.index);
-
-        // Position each handle in pixels, reproducing what the deleted
-        // .handle-<grip> CSS rules produced when the handle lived inside .item.
-        const isLeft = grip === "top-left" || grip === "bottom-left";
-        const isTop = grip.startsWith("top");
-        handle.style.left = `${isLeft ? wLeft + outset : wLeft + rect.width - outset - handleSize}px`;
-        handle.style.top = `${isTop ? wTop + outset : wTop + rect.height - outset - handleSize}px`;
-
-        handles.append(handle);
+      if (!resizing && mounted !== target?.element) {
+        // Selection changed and no gesture is live: reconcile the DOM.
+        unmount();
+        const config = target ? options.getConfig(target.index) : undefined;
+        if (target && config) {
+          const handles = options.getHandles();
+          if (handles) {
+            for (const grip of CORNER_GRIPS) {
+              const handle = document.createElement("div");
+              handle.className = `handle handle-${grip}`;
+              handle.dataset.grip = grip;
+              handle.dataset.index = String(target.index);
+              handles.append(handle);
+            }
+            mounted = target.element;
+          }
+        }
       }
-      mounted = target.element;
+
+      // Position handles on the item's current box — always, whether or not the
+      // selection just changed and whether or not a gesture is in progress.
+      if (mounted) position(mounted);
     },
 
     attach: controller.attach,
@@ -139,5 +179,7 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     hit,
 
     gestureIndex: controller.resizingIndex,
+
+    reposition,
   };
 };

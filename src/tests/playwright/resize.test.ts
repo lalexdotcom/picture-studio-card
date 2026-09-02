@@ -141,3 +141,110 @@ it("centres every corner handle on the selection ring, not on the box it surroun
   expect(far.x).toBeCloseTo(box.right + out, 1);
   expect(far.y).toBeCloseTo(box.bottom + out, 1);
 });
+
+/**
+ * The liveness claim, mid-gesture: a resize that has grown the item must have
+ * moved the handles with it. Before the fix, the handles were positioned once
+ * at mount time and never again — the "resizing" guard blocked every render,
+ * and the same-element guard made the staleness total on release.
+ *
+ * Asserted against the wrapper's live rect so the numbers stay meaningful if
+ * the fixture's size changes. Ring offset is read from computed style, as in
+ * the alignment test above.
+ */
+it("handles follow the item during a resize gesture", async () => {
+  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  await press(card, handle, { x: 80, y: 40 });
+  await move(card, handle, { x: 160, y: 80 });
+
+  const rect = wrapper.getBoundingClientRect();
+  const ring = getComputedStyle(wrapper);
+  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
+  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+
+  const centre = (grip: string): { x: number; y: number } => {
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const tl = centre("top-left");
+  expect(tl.x).toBeCloseTo(rect.left - out, 1);
+  expect(tl.y).toBeCloseTo(rect.top - out, 1);
+  const br = centre("bottom-right");
+  expect(br.x).toBeCloseTo(rect.right + out, 1);
+  expect(br.y).toBeCloseTo(rect.bottom + out, 1);
+});
+
+/**
+ * The same liveness claim, post-commit: after the gesture ends and the card
+ * settles to the committed geometry, the handles must still be on the ring.
+ * In production the commit triggers setConfig which re-renders and calls
+ * render() with the fresh rect; in the test environment the spy does not call
+ * setConfig, so the handles must be at the right position from the last
+ * onLiveBox call — which is geometrically identical to the committed rect.
+ */
+it("handles stay on the ring after a resize commits", async () => {
+  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  await press(card, handle, { x: 80, y: 40 });
+  await move(card, handle, { x: 160, y: 80 });
+  await release(card, handle, { x: 160, y: 80 });
+
+  const rect = wrapper.getBoundingClientRect();
+  const ring = getComputedStyle(wrapper);
+  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
+  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+
+  const centre = (grip: string): { x: number; y: number } => {
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const tl = centre("top-left");
+  expect(tl.x).toBeCloseTo(rect.left - out, 0);
+  expect(tl.y).toBeCloseTo(rect.top - out, 0);
+  const br = centre("bottom-right");
+  expect(br.x).toBeCloseTo(rect.right + out, 0);
+  expect(br.y).toBeCloseTo(rect.bottom + out, 0);
+});
+
+/**
+ * Body drag: moving an item via the drag controller must carry the handles
+ * along. Before the fix, the drag's onMove callback never called reposition(),
+ * so handles stayed at the item's pre-drag coordinates.
+ *
+ * Pressing on the item body (not a handle) starts the drag. A 60 px move is
+ * well past DRAG_THRESHOLD_PX so the position is written on every pointermove.
+ */
+it("handles follow the item during a body drag", async () => {
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+  card.style.setProperty("--primary-color", "#03a9f4");
+
+  // Grab the centre of the wrapper — on the item body, not any handle.
+  const before = rectInLayer(card, wrapper);
+  const cx = before.left + before.width / 2;
+  const cy = before.top + before.height / 2;
+
+  await press(card, wrapper, { x: cx, y: cy });
+  await move(card, wrapper, { x: cx + 60, y: cy });
+
+  const rect = wrapper.getBoundingClientRect();
+  const ring = getComputedStyle(wrapper);
+  if (ring.outlineStyle === "none") throw new Error("the selection ring is not painted");
+  const out = parseFloat(ring.outlineOffset) + parseFloat(ring.outlineWidth) / 2;
+
+  const centre = (grip: string): { x: number; y: number } => {
+    const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const tl = centre("top-left");
+  expect(tl.x).toBeCloseTo(rect.left - out, 1);
+  expect(tl.y).toBeCloseTo(rect.top - out, 1);
+  const br = centre("bottom-right");
+  expect(br.x).toBeCloseTo(rect.right + out, 1);
+  expect(br.y).toBeCloseTo(rect.bottom + out, 1);
+});

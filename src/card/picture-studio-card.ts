@@ -249,6 +249,7 @@ export class PictureStudioCard extends LitElement {
       if (wrapper?.classList.contains("conditional")) {
         this._applyMarkerCorner(wrapper, position);
       }
+      this._activeTool.reposition();
     },
     onSelect: (index) => activeEditor()?.select(index, "picture"),
   });

@@ -37,6 +37,12 @@ export interface ResizeOptions {
   getPosition(index: number): Position;
   getConfig(index: number): (ImageSizing & LiveCameraKeys) | undefined;
   onCommit(index: number, size: number, position?: Position): void;
+  /**
+   * Called immediately after every pointermove writes the wrapper's live pixels
+   * (width, left, top). Use it to reposition handle overlays so they follow the
+   * item's current box without waiting for a full re-render.
+   */
+  onLiveBox?(): void;
 }
 
 /** One axis of the gesture, kept in pixels for its whole length. */
@@ -326,6 +332,9 @@ export const createResizeController = (options: ResizeOptions) => {
       state.y.lead = edgeAt(fixedY, state.y.size, state.y.trailing as boolean, fy).leading;
       el.style.top = `${state.y.lead}px`;
     }
+
+    // All live pixels written — let the tool reposition its handles to follow.
+    options.onLiveBox?.();
   };
 
   const onPointerMove = (ev: PointerEvent): void => {
