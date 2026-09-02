@@ -6,10 +6,10 @@ import type { Grip } from "../../../resize-box";
 
 /**
  * happy-dom performs no layout, so the wrapper's box is stubbed — and here the
- * stub has to be **dynamic**. In keep-ratio mode the controller writes a width
- * and reads the height back, exactly as a browser would resolve `height: auto`;
- * a fixed rect would answer the same height whatever the width, and every
- * keep-ratio assertion would pass for the wrong reason.
+ * stub has to be **dynamic**. The controller writes a width and reads the height
+ * back, exactly as a browser would resolve `height: auto`; a fixed rect would
+ * answer the same height whatever the width, and every natural-proportions
+ * assertion would pass for the wrong reason.
  */
 const SURFACE = { width: 400, height: 300 };
 

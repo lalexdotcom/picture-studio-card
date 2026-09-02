@@ -259,9 +259,9 @@ describe("rendering", () => {
 });
 
 describe("a live camera forces the fit", () => {
-  test("contain, even with a height in the config", async () => {
-    // The card draws such an item in keep-ratio; the element has to agree, or
-    // the two would disagree about the same fact. Both read `effectiveBox`.
+  test("contain, even when the config carries no height at all", async () => {
+    // A live camera is always in forced keep-ratio; the element's fitMode must
+    // agree with what the card renders, or they disagree about the same item.
     const el = await mount({
       type: "image",
       camera_image: "camera.hall",
