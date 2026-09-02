@@ -1803,6 +1803,14 @@ describe("resize handles", () => {
     const layer = root(card).querySelector(".handles") as HTMLElement;
     expect(layer.childElementCount).toBeGreaterThan(0);
 
+    // Neutralise the outgoing tool's own cleanup so the card's explicit
+    // emptying is the only thing that can satisfy the assertions below.
+    // Without this, detach() → unmount() would clear the layer regardless
+    // of whether the card does its part, and the test could not go red.
+    const tools = (card as unknown as { _tools: Record<string, { detach(): void }> })._tools;
+    if (!tools.resize) throw new Error("resize tool not found");
+    tools.resize.detach = () => {};
+
     // The editor is the authority on the active tool; the card mirrors it.
     (card as unknown as { tool: string }).tool = "distort";
     await card.updateComplete;
