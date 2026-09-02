@@ -1429,11 +1429,8 @@ export class PictureStudioCard extends LitElement {
        single authority, the list order. .dragging is there in its own right:
        the selection arrives through a re-render, which pointer capture can
        precede by a frame.
-       This also replaces the shared .handles node that previously sat above
-       every wrapper in the DOM to fix paint-order: that fix cost two live
-       regressions (handles never following the item; handles jumping to the
-       card origin when the card rebuilt and detached all wrappers). z-index: 1
-       on the selected wrapper solves the same defect without any of that. */
+       It also settles paint order: stacking follows document order, so a later
+       item would otherwise paint over the selected item's handles. */
     .editing .item.selected,
     .editing .item.dragging {
       z-index: 1;

@@ -86,12 +86,6 @@ Each item's resize handles are children of its own wrapper, positioned by the
 `.handle-<grip>` rules against `--psc-handle-outset`. They follow the item by
 layout, in the same frame a gesture writes its pixels, with nothing to measure.
 
-**This is stated because it was changed and changed back.** They were moved into
-a shared node above every item, to fix an item later in the DOM painting over the
-selected item's handles — a defect derived from document order and already
-prevented by `.editing .item.selected { z-index: 1 }`, which predates this line.
-The move cost two regressions in a live environment. See the memory.
-
 ---
 
 ## 3. Hover, ring, and the cursor

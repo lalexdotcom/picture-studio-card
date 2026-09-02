@@ -39,20 +39,13 @@ const hit = (target: EventTarget | null): ResizeHit | undefined => {
  * gesture.
  *
  * Handles are `position: absolute` children of the selected wrapper, positioned
- * by the `.handle-<grip>` CSS rules using `--psc-handle-outset`. This replaces
- * an earlier design where they lived in a shared `.handles` node above every
- * wrapper in the DOM — a design that fixed the real but minor paint-order defect
- * (a later item painting over the selected item's handles) at the cost of two
- * live regressions: handles that never followed the item because `position()`
- * was computed once at mount, and handles that jumped to the top-left of the
- * card when the card rebuilt on every commit and `_stashForSuccessor` detached
- * the wrappers, leaving the rect all zeros. The CSS design fixes both at once:
- * layout does the positioning in the same frame the gesture writes its pixels,
- * with nothing to measure and no fallback that can lie.
+ * by the `.handle-<grip>` CSS rules using `--psc-handle-outset`. Layout does the
+ * positioning, in the same frame the gesture writes its pixels: nothing to
+ * measure, and no fallback that can lie.
  *
- * The paint-order defect is real: a later item can paint over the selected
- * item's handles. It is addressed instead with `z-index: 1` on the selected
- * wrapper — cheap, and named in the CSS with a comment explaining the trade.
+ * A later item in the DOM would paint over the selected item's handles, since
+ * stacking follows document order. `z-index: 1` on the selected wrapper answers
+ * that, and the CSS carries the comment explaining the trade.
  *
  * Pointer capture is taken on the WRAPPER — `hit.element` is
  * `handle.closest(".item")` — so unmounting a handle never touches the node
