@@ -1230,7 +1230,7 @@ describe("the toolbar", () => {
         {
           type: "element",
           position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", width: 40, height: 25 },
+          config: { type: "image", image: "/a.png", size: 40, height: 25 },
         },
       ],
     });
@@ -1424,7 +1424,7 @@ describe("image items", () => {
         {
           type: "element",
           position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", width: 40 },
+          config: { type: "image", image: "/a.png", size: 40 },
         },
       ],
     });
@@ -1442,7 +1442,7 @@ describe("image items", () => {
         {
           type: "element",
           position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", width: 40, height: 25 },
+          config: { type: "image", image: "/a.png", size: 40, height: 25 },
         },
       ],
     });
@@ -1469,7 +1469,7 @@ describe("image items", () => {
             type: "image",
             camera_image: "camera.hall",
             camera_view: "live",
-            width: 40,
+            size: 40,
             height: 20,
           },
         },
@@ -1543,7 +1543,7 @@ describe("resize handles", () => {
       {
         type: "element",
         position: { top: "10%", left: "10%" },
-        config: { type: "image", width: 20, image: "/a.png" },
+        config: { type: "image", size: 20, image: "/a.png" },
       },
       {
         type: "element",
@@ -1639,7 +1639,7 @@ describe("resize handles", () => {
           type: "element",
           position: { top: "10%", left: "10%" },
           visibility: [{ condition: "state", entity: "light.a", state: "on" }],
-          config: { type: "image", width: 20, image: "/a.png" },
+          config: { type: "image", size: 20, image: "/a.png" },
         },
       ],
     });

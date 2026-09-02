@@ -35,7 +35,7 @@ describe("the freed height is measured at the moment keep-ratio is cleared", () 
     document.body.replaceChildren();
   });
 
-  const element: ImageElementConfig = { type: "image", image: "/plan.png", width: 40 };
+  const element: ImageElementConfig = { type: "image", image: "/plan.png", size: 40 };
 
   const mount = async (measure: () => number | undefined) => {
     const form = document.createElement(ELEMENT_FORM_TAG) as PictureStudioElementForm;
@@ -68,7 +68,7 @@ describe("the freed height is measured at the moment keep-ratio is cleared", () 
   it("asks the card when the box is freed, not when the form last rendered", async () => {
     // The three numbers are deliberately all different, so no accident can make
     // this pass: 4 is the stale answer from mid-keystroke, 94 is the truth once
-    // the width has settled, and 40 is `config.width` — the fallback. Asserting
+    // the width has settled, and 40 is `config.size` — the fallback. Asserting
     // 94 rules out both the stale value AND the fallback, which is what an
     // earlier draft of this test failed to do: it expected 40, which the
     // fallback satisfies, so it passed against the very code it was meant to
@@ -83,7 +83,7 @@ describe("the freed height is measured at the moment keep-ratio is cleared", () 
 
   it("falls back to the width when no preview can answer", async () => {
     const form = await mount(() => undefined);
-    expect(untick(form).height).toBe(element.width);
+    expect(untick(form).height).toBe(element.size);
   });
 });
 
@@ -97,7 +97,7 @@ describe("the picture section opens by default", () => {
   it("carries `open` on the first panel and on no other", async () => {
     const form = document.createElement(ELEMENT_FORM_TAG) as PictureStudioElementForm;
     form.hass = hass;
-    form.element = { type: "image", width: 20 };
+    form.element = { type: "image", size: 20 };
     document.body.append(form);
     await form.updateComplete;
 
@@ -136,7 +136,7 @@ describe("a live camera forces the ratio", () => {
     type: "image",
     camera_image: "camera.hall",
     camera_view: "live",
-    width: 40,
+    size: 40,
     height: 20,
   };
 
@@ -193,12 +193,12 @@ describe("a live camera forces the ratio", () => {
     // exactly how a forced tick would have deleted the height.
     boxForm(form)?.dispatchEvent(
       new CustomEvent("value-changed", {
-        detail: { value: { ...imageForm.toFormData(live), [KEEP_RATIO]: true, width: 55 } },
+        detail: { value: { ...imageForm.toFormData(live), [KEEP_RATIO]: true, size: 55 } },
         bubbles: true,
       }),
     );
     const next = (events[0] as CustomEvent<{ element: ImageElementConfig }>).detail.element;
-    expect(next.width).toBe(55);
+    expect(next.size).toBe(55);
     expect(next.height).toBe(20);
   });
 });
@@ -215,7 +215,7 @@ describe("an image promises no action it will not perform", () => {
   it("defaults tap_action to none, unlike the icon", async () => {
     const form = document.createElement(ELEMENT_FORM_TAG) as PictureStudioElementForm;
     form.hass = hass;
-    form.element = { type: "image", width: 20 };
+    form.element = { type: "image", size: 20 };
     document.body.append(form);
     await form.updateComplete;
 

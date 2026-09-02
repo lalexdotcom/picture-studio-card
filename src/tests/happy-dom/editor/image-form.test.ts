@@ -3,7 +3,7 @@ import type { ImageElementConfig } from "../../../config";
 import { PICTURE_ENTITY } from "../../../editor/form-schemas";
 import { imageForm, KEEP_RATIO } from "../../../editor/image-form";
 
-const base: ImageElementConfig = { type: "image", width: 40, image: "/a.png" };
+const base: ImageElementConfig = { type: "image", size: 40, image: "/a.png" };
 
 describe("imageForm.toFormData", () => {
   test("keep_ratio is derived from the absence of a height, never stored", () => {

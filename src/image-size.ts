@@ -1,7 +1,7 @@
 import { parsePercent } from "./position";
 
 /**
- * An image element's box, both numbers a percentage of the background: `width`
+ * An image element's box, both numbers a percentage of the background: `size`
  * of its width, `height` of its height.
  *
  * **`height` absent IS the keep-ratio mode**, rendered as `height: auto` so the
@@ -15,7 +15,7 @@ import { parsePercent } from "./position";
  * corner handle, and nothing here changes.
  */
 export interface ImageBox {
-  width: number;
+  size: number;
   height?: number;
 }
 
@@ -23,7 +23,7 @@ export interface ImageBox {
  * A fifth of the background: large enough to see and to grab, small enough not
  * to cover what is already placed.
  */
-export const DEFAULT_IMAGE_WIDTH = 20;
+export const DEFAULT_IMAGE_SIZE = 20;
 
 /**
  * Neither number is bounded above, and that is the rule positions already
@@ -38,12 +38,12 @@ const positivePercent = (raw: unknown): number | undefined => {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 };
 
-export const normalizeImageBox = (raw: Record<string, unknown>): ImageBox => {
-  const width = positivePercent(raw.width) ?? DEFAULT_IMAGE_WIDTH;
+export const normalizeImageSize = (raw: Record<string, unknown>): ImageBox => {
+  const size = positivePercent(raw.size) ?? DEFAULT_IMAGE_SIZE;
   const height = positivePercent(raw.height);
   // The key is omitted rather than set to undefined: `"height" in config` is the
   // predicate the form's checkbox and the card's fit mode both read.
-  return height === undefined ? { width } : { width, height };
+  return height === undefined ? { size } : { size, height };
 };
 
 /**
@@ -52,18 +52,18 @@ export const normalizeImageBox = (raw: Record<string, unknown>): ImageBox => {
  * `max-height: 100%` applies in keep-ratio mode only, and it guards exactly one
  * thing: the image file's own ratio, which is the single input channel neither a
  * gesture's clamp nor the config's deliberate non-clamping can reach. A 1:10
- * banner at `width: 50` would otherwise make the card scroll five times its own
+ * banner at `size: 50` would otherwise make the card scroll five times its own
  * height from a value nobody typed wrong.
  *
  * It bounds the render, never the config — it stores nothing and undoes itself
- * the moment the width changes.
+ * the moment the size changes.
  */
-export const imageBoxStyle = (
+export const imageSizeStyle = (
   box: ImageBox,
 ): { width: string; height: string; maxHeight: string } =>
   box.height === undefined
-    ? { width: `${box.width}%`, height: "", maxHeight: "100%" }
-    : { width: `${box.width}%`, height: `${box.height}%`, maxHeight: "" };
+    ? { width: `${box.size}%`, height: "", maxHeight: "100%" }
+    : { width: `${box.size}%`, height: `${box.height}%`, maxHeight: "" };
 
 /**
  * The keys that decide whether a live camera is forcing the ratio. Structural,
@@ -104,7 +104,7 @@ export const ratioIsForced = (config: LiveCameraKeys): boolean =>
  * through the editor would silently cost them a value they set.
  */
 export const effectiveBox = (config: ImageBox & LiveCameraKeys): ImageBox =>
-  ratioIsForced(config) ? { width: config.width } : config;
+  ratioIsForced(config) ? { size: config.size } : config;
 
 /**
  * Whether an edit has to hold the item's top-left, because it changed the drawn
@@ -118,7 +118,7 @@ export const effectiveBox = (config: ImageBox & LiveCameraKeys): ImageBox =>
  * and nothing stored changes at all; and the keep-ratio checkbox, which deletes
  * the height and returns.
  *
- * **The width and height fields are deliberately NOT in that set.** Typing a
+ * **The size and height fields are deliberately NOT in that set.** Typing a
  * size grows the box around the anchor, which is the keyboard's equivalent of
  * holding ALT on a corner handle — and the only one there is, since a form has
  * no modifiers. Making them hold the top-left too would be one rule instead of
@@ -133,11 +133,11 @@ export const mustHoldTopLeft = (
   prev: ImageBox & LiveCameraKeys,
   next: ImageBox & LiveCameraKeys,
 ): boolean => {
-  if (next.width !== prev.width) return false;
+  if (next.size !== prev.size) return false;
   if (prev.height !== undefined && next.height !== undefined && next.height !== prev.height) {
     return false;
   }
   const before = effectiveBox(prev);
   const after = effectiveBox(next);
-  return before.width !== after.width || before.height !== after.height;
+  return before.size !== after.size || before.height !== after.height;
 };

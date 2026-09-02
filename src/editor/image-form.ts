@@ -1,7 +1,7 @@
 import { html } from "lit";
 import type { ImageElementConfig } from "../config";
 import { defaultActionName, IMAGE_KIND } from "../element-kinds";
-import { ratioIsForced } from "../image-box";
+import { ratioIsForced } from "../image-size";
 import { localizeOwn } from "../strings";
 import type { KindForm, KindFormContext } from "./element-form";
 import {
@@ -65,12 +65,12 @@ const imageInteractionsSchema = (): unknown[] => [
  * The height to write when the box is freed, measured rather than invented.
  *
  * The measured value comes from the card preview via the editor; the fallback
- * to `config.width` gives a square box when no preview is available — no
+ * to `config.size` gives a square box when no preview is available — no
  * preview to measure means we hand the user a value they can already see and
  * change, and a square box is the least surprising starting point.
  */
 const freedHeight = (measured: number | undefined, config: ImageElementConfig): number =>
-  typeof measured === "number" && measured > 0 ? measured : config.width;
+  typeof measured === "number" && measured > 0 ? measured : config.size;
 
 export const imageForm: KindForm<ImageElementConfig> = {
   toFormData(config: ImageElementConfig): Record<string, unknown> {
@@ -83,7 +83,7 @@ export const imageForm: KindForm<ImageElementConfig> = {
       ...(config.dark_mode_filter !== undefined
         ? { dark_mode_filter: config.dark_mode_filter }
         : {}),
-      width: config.width,
+      size: config.size,
       ...(config.height !== undefined ? { height: config.height } : {}),
       [KEEP_RATIO]: config.height === undefined,
       ...(config.tap_action !== undefined ? { tap_action: config.tap_action } : {}),
@@ -97,15 +97,14 @@ export const imageForm: KindForm<ImageElementConfig> = {
   fromFormData(config: ImageElementConfig, data: Record<string, unknown>): ImageElementConfig {
     const { [KEEP_RATIO]: keep, height, __measuredHeight, ...fields } = data;
     const next = mergeBackground(config, fields, NO_ASPECT_RATIO);
-    const width =
-      typeof fields.width === "number" && fields.width > 0 ? fields.width : config.width;
+    const size = typeof fields.size === "number" && fields.size > 0 ? fields.size : config.size;
 
     // mergeBackground / sectionMerge writes only the keys the background schema
     // rendered. Every other field the form collected — entity, filter,
     // state_image, tap_action, etc. — passes through `fields` without being
     // applied, silently. Apply them here so edits to the Entity, Filters, and
     // Interactions sections reach the config.
-    const bgOwned = new Set(["image", "dark_mode_image", PICTURE_ENTITY, "camera_view", "width"]);
+    const bgOwned = new Set(["image", "dark_mode_image", PICTURE_ENTITY, "camera_view", "size"]);
     const out = next as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(fields)) {
       if (bgOwned.has(k)) continue;
@@ -118,17 +117,17 @@ export const imageForm: KindForm<ImageElementConfig> = {
     // ha-form emits `keep_ratio: true` alongside itself — and acting on it would
     // delete a height the user typed the moment they nudged the width. The
     // height stays exactly as it is until the camera view leaves Live.
-    if (ratioIsForced(next)) return { ...out, width } as ImageElementConfig;
+    if (ratioIsForced(next)) return { ...out, size } as ImageElementConfig;
 
     if (keep === true) {
       delete out.height;
-      return { ...out, width } as ImageElementConfig;
+      return { ...out, size } as ImageElementConfig;
     }
     const chosen =
       typeof height === "number" && height > 0
         ? height
         : freedHeight(typeof __measuredHeight === "number" ? __measuredHeight : undefined, config);
-    return { ...out, width, height: chosen } as ImageElementConfig;
+    return { ...out, size, height: chosen } as ImageElementConfig;
   },
 
   render(ctx: KindFormContext<ImageElementConfig>): unknown {
@@ -143,7 +142,7 @@ export const imageForm: KindForm<ImageElementConfig> = {
 
     const boxSchema = [
       {
-        name: "width",
+        name: "size",
         selector: { number: { min: 1, mode: "box", step: 0.5, unit_of_measurement: "%" } },
       },
       { name: KEEP_RATIO, selector: { boolean: {} }, ...(forced ? { disabled: true } : {}) },

@@ -1364,7 +1364,7 @@ describe("which container moves, and on which trigger", () => {
 
 describe("patchBox", () => {
   const imageConfig = (
-    box: Record<string, unknown> = { width: 20 },
+    box: Record<string, unknown> = { size: 20 },
     extra: Record<string, unknown> = {},
   ) =>
     ({
@@ -1396,31 +1396,31 @@ describe("patchBox", () => {
 
   it("writes the width into the item's own config", async () => {
     const h = await mountImage();
-    h.el.patchBox(0, { width: 42 });
-    expect(firstItem(h.last()).config).toMatchObject({ width: 42 });
+    h.el.patchBox(0, { size: 42 });
+    expect(firstItem(h.last()).config).toMatchObject({ size: 42 });
   });
 
   it("omits height rather than setting it to undefined, so keep-ratio survives", async () => {
-    // `"height" in config` is the predicate normalizeImageBox, effectiveBox and
+    // `"height" in config` is the predicate normalizeImageSize, effectiveBox and
     // the form all read. A key present with an undefined value reads as a
     // height that is there and is not a number.
     const h = await mountImage();
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchBox(0, { size: 42 });
     expect("height" in firstItem(h.last()).config).toBe(false);
   });
 
   it("removes a height that was there when the new box has none", async () => {
-    const h = await mountImage(imageConfig({ width: 20, height: 30 }));
-    h.el.patchBox(0, { width: 42 });
+    const h = await mountImage(imageConfig({ size: 20, height: 30 }));
+    h.el.patchBox(0, { size: 42 });
     expect("height" in firstItem(h.last()).config).toBe(false);
   });
 
   it("writes box and position in a single commit", async () => {
     const h = await mountImage();
     const before = h.emitted.length;
-    h.el.patchBox(0, { width: 42, height: 21 }, { left: 10, top: 20 });
+    h.el.patchBox(0, { size: 42, height: 21 }, { left: 10, top: 20 });
     expect(h.emitted.length - before).toBe(1);
-    expect(firstItem(h.last()).config).toMatchObject({ width: 42, height: 21 });
+    expect(firstItem(h.last()).config).toMatchObject({ size: 42, height: 21 });
     // _reemit passes the config through storedConfig, which serialises Position
     // numbers to StoredPosition strings — "10%" not 10.
     expect(firstItem(h.last()).position).toEqual({ left: "10%", top: "20%" });
@@ -1428,7 +1428,7 @@ describe("patchBox", () => {
 
   it("leaves the position alone when the gesture did not move the box", async () => {
     const h = await mountImage();
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchBox(0, { size: 42 });
     // _reemit passes the config through storedConfig, which serialises Position
     // numbers to StoredPosition strings — "10%" not 10.
     expect(firstItem(h.last()).position).toEqual({ left: "10%", top: "10%" });
@@ -1436,9 +1436,9 @@ describe("patchBox", () => {
 
   it("leaves every other key of the config untouched", async () => {
     const h = await mountImage(
-      imageConfig({ width: 20 }, { image: "/a.png", tap_action: { action: "none" } }),
+      imageConfig({ size: 20 }, { image: "/a.png", tap_action: { action: "none" } }),
     );
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchBox(0, { size: 42 });
     expect(firstItem(h.last()).config).toMatchObject({
       image: "/a.png",
       tap_action: { action: "none" },
@@ -1455,7 +1455,7 @@ describe("patchBox", () => {
       items: [{ type: "element", position: { top: "0%", left: "0%" }, config: { type: "nope" } }],
     } as unknown as PictureStudioConfig);
     const before = h.emitted.length;
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchBox(0, { size: 42 });
     expect(h.emitted.length).toBe(before);
   });
 });
@@ -1477,7 +1477,7 @@ describe("an edit that resizes the item without asking", () => {
           type: "image",
           camera_image: "camera.front",
           camera_view: "live",
-          width: 40,
+          size: 40,
           height: 40,
         },
       },
@@ -1532,7 +1532,7 @@ describe("an edit that resizes the item without asking", () => {
       type: "image",
       camera_image: "camera.front",
       camera_view: "auto",
-      width: 40,
+      size: 40,
       height: 40,
     });
 
@@ -1540,7 +1540,7 @@ describe("an edit that resizes the item without asking", () => {
     // the box carries the other keys too — what matters is the geometry it
     // names, which is the height the item gets back on leaving Live.
     expect(h.asked).toHaveLength(1);
-    expect(h.asked[0]).toMatchObject({ index: 0, box: { width: 40, height: 40 } });
+    expect(h.asked[0]).toMatchObject({ index: 0, box: { size: 40, height: 40 } });
     // The committed shape is the stored one — percent strings, anchor inside —
     // because that is what lands in the user's YAML.
     expect(itemOf(h.commits[0])?.position).toEqual({
@@ -1559,7 +1559,7 @@ describe("an edit that resizes the item without asking", () => {
       type: "image",
       camera_image: "camera.front",
       camera_view: "auto",
-      width: 40,
+      size: 40,
       height: 40,
     });
 
@@ -1579,7 +1579,7 @@ describe("an edit that resizes the item without asking", () => {
       type: "image",
       camera_image: "camera.front",
       camera_view: "live",
-      width: 60,
+      size: 60,
       height: 40,
     });
 

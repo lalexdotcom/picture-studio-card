@@ -5,7 +5,7 @@ import type {
   StateLabelConfig,
 } from "./config";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "./element-size";
-import { DEFAULT_IMAGE_WIDTH } from "./image-box";
+import { DEFAULT_IMAGE_SIZE } from "./image-size";
 import type { ElementActions } from "./types";
 
 /**
@@ -69,7 +69,7 @@ export const IMAGE_KIND: ElementKind<ImageElementConfig> = {
   // No image: an image element with no source draws nothing at all, unlike a
   // state-icon, which gets HA's own missing-entity marker. The element's dashed
   // placeholder is what makes this state selectable and draggable.
-  stub: () => ({ type: "image", width: DEFAULT_IMAGE_WIDTH }),
+  stub: () => ({ type: "image", size: DEFAULT_IMAGE_SIZE }),
   /**
    * The one kind that does not delegate. An icon or a label always draws an
    * entity, so Home Assistant's more-info default is honest for them; a picture

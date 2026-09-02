@@ -37,7 +37,7 @@ function makeBaseFixtures() {
     getSurface: () => surface,
     getAnchor: () => "top-left",
     getPosition: () => ({ left: 10, top: 10 }),
-    getConfig: (index) => (index === 0 || index === 1 ? { width: 20 } : undefined),
+    getConfig: (index) => (index === 0 || index === 1 ? { size: 20 } : undefined),
     onCommit: () => {},
   };
 
@@ -175,7 +175,7 @@ describe("createResizeTool", () => {
     // cannot act — a claim the item does not honour.
     const forced = {
       ...options,
-      getConfig: () => ({ width: 20, camera_image: "camera.front", camera_view: "live" as const }),
+      getConfig: () => ({ size: 20, camera_image: "camera.front", camera_view: "live" as const }),
     };
     const tool = createResizeTool(forced);
     tool.attach(root);
@@ -195,8 +195,8 @@ describe("createResizeTool", () => {
       ...options,
       getConfig: () =>
         live
-          ? { width: 20, camera_image: "camera.front", camera_view: "live" as const }
-          : { width: 20 },
+          ? { size: 20, camera_image: "camera.front", camera_view: "live" as const }
+          : { size: 20 },
     };
     const tool = createResizeTool(switching);
     tool.attach(root);

@@ -13,7 +13,7 @@ import {
   isDefaultElementSize,
   normalizeElementSize,
 } from "./element-size";
-import { DEFAULT_IMAGE_WIDTH, type ImageBox, normalizeImageBox } from "./image-box";
+import { DEFAULT_IMAGE_SIZE, type ImageBox, normalizeImageSize } from "./image-size";
 import {
   type Anchor,
   DEFAULT_POSITION,
@@ -381,7 +381,7 @@ export const normalizeElementConfig = (
     return {
       ...raw,
       type: "image",
-      ...normalizeImageBox(raw),
+      ...normalizeImageSize(raw),
     } as ImageElementConfig;
   }
   // Unreachable: normalizeConfig checks the kind before calling, because only it
@@ -553,9 +553,9 @@ export const storedConfig = (config: PictureStudioConfig): Record<string, unknow
         // No `common()` here: an image has no ElementSize and no halo. `rest`
         // carries every hui-image key untouched, which is what keeps a
         // hand-written `camera_view` alive across an editor commit.
-        const { width, height, ...rest } = element;
+        const { size, height, ...rest } = element;
         const config: Record<string, unknown> = { ...rest };
-        if (width !== DEFAULT_IMAGE_WIDTH) config.width = width;
+        if (size !== DEFAULT_IMAGE_SIZE) config.size = size;
         if (height !== undefined) config.height = height;
         stored.config = config;
       } else {

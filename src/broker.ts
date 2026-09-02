@@ -1,5 +1,5 @@
 import type { ToolId } from "./card/tools/tool";
-import type { ImageBox } from "./image-box";
+import type { ImageBox } from "./image-size";
 import type { Anchor, Position } from "./position";
 
 /**

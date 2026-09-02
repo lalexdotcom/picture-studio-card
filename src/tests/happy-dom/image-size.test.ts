@@ -1,48 +1,48 @@
 import { describe, expect, test } from "@rstest/core";
 import {
-  DEFAULT_IMAGE_WIDTH,
+  DEFAULT_IMAGE_SIZE,
   effectiveBox,
-  imageBoxStyle,
+  imageSizeStyle,
   mustHoldTopLeft,
-  normalizeImageBox,
+  normalizeImageSize,
   ratioIsForced,
-} from "../../image-box";
+} from "../../image-size";
 
-describe("normalizeImageBox", () => {
-  test("a bare config takes the default width and keeps its ratio", () => {
-    expect(normalizeImageBox({})).toEqual({ width: DEFAULT_IMAGE_WIDTH });
+describe("normalizeImageSize", () => {
+  test("a bare config takes the default size and keeps its ratio", () => {
+    expect(normalizeImageSize({})).toEqual({ size: DEFAULT_IMAGE_SIZE });
   });
 
   test("reads a number and a percent string alike", () => {
-    expect(normalizeImageBox({ width: 40 })).toEqual({ width: 40 });
-    expect(normalizeImageBox({ width: "40%" })).toEqual({ width: 40 });
+    expect(normalizeImageSize({ size: 40 })).toEqual({ size: 40 });
+    expect(normalizeImageSize({ size: "40%" })).toEqual({ size: 40 });
   });
 
   test("an absent height IS the keep-ratio mode, and stays absent", () => {
-    expect(normalizeImageBox({ width: 40 })).not.toHaveProperty("height");
-    expect(normalizeImageBox({ width: 40, height: null })).not.toHaveProperty("height");
+    expect(normalizeImageSize({ size: 40 })).not.toHaveProperty("height");
+    expect(normalizeImageSize({ size: 40, height: null })).not.toHaveProperty("height");
   });
 
   test("a height is kept when it parses", () => {
-    expect(normalizeImageBox({ width: 40, height: 25 })).toEqual({ width: 40, height: 25 });
+    expect(normalizeImageSize({ size: 40, height: 25 })).toEqual({ size: 40, height: 25 });
   });
 
-  test("zero, negative and unreadable are not values — width falls back, height vanishes", () => {
-    expect(normalizeImageBox({ width: 0 })).toEqual({ width: DEFAULT_IMAGE_WIDTH });
-    expect(normalizeImageBox({ width: -5 })).toEqual({ width: DEFAULT_IMAGE_WIDTH });
-    expect(normalizeImageBox({ width: "nonsense" })).toEqual({ width: DEFAULT_IMAGE_WIDTH });
-    expect(normalizeImageBox({ width: 40, height: 0 })).toEqual({ width: 40 });
-    expect(normalizeImageBox({ width: 40, height: -1 })).toEqual({ width: 40 });
+  test("zero, negative and unreadable are not values — size falls back, height vanishes", () => {
+    expect(normalizeImageSize({ size: 0 })).toEqual({ size: DEFAULT_IMAGE_SIZE });
+    expect(normalizeImageSize({ size: -5 })).toEqual({ size: DEFAULT_IMAGE_SIZE });
+    expect(normalizeImageSize({ size: "nonsense" })).toEqual({ size: DEFAULT_IMAGE_SIZE });
+    expect(normalizeImageSize({ size: 40, height: 0 })).toEqual({ size: 40 });
+    expect(normalizeImageSize({ size: 40, height: -1 })).toEqual({ size: 40 });
   });
 
   test("above 100 is let through — the same rule positions follow", () => {
-    expect(normalizeImageBox({ width: 250, height: 300 })).toEqual({ width: 250, height: 300 });
+    expect(normalizeImageSize({ size: 250, height: 300 })).toEqual({ size: 250, height: 300 });
   });
 });
 
-describe("imageBoxStyle", () => {
+describe("imageSizeStyle", () => {
   test("keep-ratio leaves the height to the browser and bounds it", () => {
-    expect(imageBoxStyle({ width: 40 })).toEqual({
+    expect(imageSizeStyle({ size: 40 })).toEqual({
       width: "40%",
       height: "",
       maxHeight: "100%",
@@ -50,7 +50,7 @@ describe("imageBoxStyle", () => {
   });
 
   test("an explicit height is written, and the clamp is released", () => {
-    expect(imageBoxStyle({ width: 40, height: 25 })).toEqual({
+    expect(imageSizeStyle({ size: 40, height: 25 })).toEqual({
       width: "40%",
       height: "25%",
       maxHeight: "",
@@ -70,12 +70,12 @@ describe("a live camera forces the ratio", () => {
 
   test("the drawn box drops the height, and the stored one keeps it", () => {
     const config = {
-      width: 40,
+      size: 40,
       height: 20,
       camera_image: "camera.hall",
       camera_view: "live" as const,
     };
-    expect(effectiveBox(config)).toEqual({ width: 40 });
+    expect(effectiveBox(config)).toEqual({ size: 40 });
     // The input is untouched: `storedConfig` rewrites the whole config on every
     // commit, so mutating here would delete a value from the user's YAML that
     // leaving Live is supposed to give back.
@@ -83,7 +83,7 @@ describe("a live camera forces the ratio", () => {
   });
 
   test("anything else is its own box", () => {
-    const config = { width: 40, height: 20 };
+    const config = { size: 40, height: 20 };
     expect(effectiveBox(config)).toEqual(config);
   });
 });
@@ -97,14 +97,14 @@ describe("mustHoldTopLeft", () => {
     // grows and a centred item slides.
     expect(
       mustHoldTopLeft(
-        { ...live, width: 40, height: 40 },
-        { ...live, camera_view: "auto", width: 40, height: 40 },
+        { ...live, size: 40, height: 40 },
+        { ...live, camera_view: "auto", size: 40, height: 40 },
       ),
     ).toBe(true);
     expect(
       mustHoldTopLeft(
-        { ...live, camera_view: "auto", width: 40, height: 40 },
-        { ...live, width: 40, height: 40 },
+        { ...live, camera_view: "auto", size: 40, height: 40 },
+        { ...live, size: 40, height: 40 },
       ),
     ).toBe(true);
   });
@@ -112,25 +112,25 @@ describe("mustHoldTopLeft", () => {
   test("the keep-ratio checkbox adds or removes the height, and that counts", () => {
     // The height FIELD is hidden while keep-ratio is ticked, so a key that
     // appears or disappears can only be the checkbox.
-    expect(mustHoldTopLeft({ width: 40, height: 25 }, { width: 40 })).toBe(true);
-    expect(mustHoldTopLeft({ width: 40 }, { width: 40, height: 25 })).toBe(true);
+    expect(mustHoldTopLeft({ size: 40, height: 25 }, { size: 40 })).toBe(true);
+    expect(mustHoldTopLeft({ size: 40 }, { size: 40, height: 25 })).toBe(true);
   });
 
   test("a size the user typed is a size the user asked for", () => {
-    // The width and height fields keep growing the box around the anchor, which
+    // The size and height fields keep growing the box around the anchor, which
     // is the keyboard's equivalent of ALT on a corner handle and the only one.
-    expect(mustHoldTopLeft({ width: 40 }, { width: 60 })).toBe(false);
-    expect(mustHoldTopLeft({ width: 40, height: 25 }, { width: 40, height: 30 })).toBe(false);
-    expect(mustHoldTopLeft({ width: 40, height: 25 }, { width: 60, height: 30 })).toBe(false);
+    expect(mustHoldTopLeft({ size: 40 }, { size: 60 })).toBe(false);
+    expect(mustHoldTopLeft({ size: 40, height: 25 }, { size: 40, height: 30 })).toBe(false);
+    expect(mustHoldTopLeft({ size: 40, height: 25 }, { size: 60, height: 30 })).toBe(false);
   });
 
   test("an edit that leaves the drawn box alone holds nothing", () => {
     // Editing a tap action, a filter or an entity must not rewrite a coordinate.
-    expect(mustHoldTopLeft({ width: 40, height: 25 }, { width: 40, height: 25 })).toBe(false);
+    expect(mustHoldTopLeft({ size: 40, height: 25 }, { size: 40, height: 25 })).toBe(false);
     // And a camera switching view with no stored height draws the same box
     // either way, so there is nothing to hold.
-    expect(
-      mustHoldTopLeft({ ...live, width: 40 }, { ...live, camera_view: "auto", width: 40 }),
-    ).toBe(false);
+    expect(mustHoldTopLeft({ ...live, size: 40 }, { ...live, camera_view: "auto", size: 40 })).toBe(
+      false,
+    );
   });
 });

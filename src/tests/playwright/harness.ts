@@ -5,7 +5,7 @@ import { PictureStudioStateIcon } from "../../card/state-icon-element";
 import { PictureStudioStateLabel } from "../../card/state-label-element";
 import { DEFAULT_TOOL, type ToolId } from "../../card/tools/tool";
 import { CARD_TAG, ICON_TAG, IMAGE_TAG, LABEL_TAG } from "../../config";
-import type { ImageBox } from "../../image-box";
+import type { ImageBox } from "../../image-size";
 import type { Anchor, Position } from "../../position";
 
 /**

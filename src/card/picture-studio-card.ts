@@ -16,7 +16,7 @@ import {
   PROBE_TYPE,
   stubConfig,
 } from "../config";
-import { effectiveBox, type ImageBox, imageBoxStyle } from "../image-box";
+import { effectiveBox, type ImageBox, imageSizeStyle } from "../image-size";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
@@ -1160,7 +1160,7 @@ export class PictureStudioCard extends LitElement {
       // against — and inventing one would add a second channel saying what the
       // config already says.
       if (item.type === "element" && item.config.type === "image") {
-        const box = imageBoxStyle(effectiveBox(item.config));
+        const box = imageSizeStyle(effectiveBox(item.config));
         wrapper.style.width = box.width;
         wrapper.style.height = box.height;
         wrapper.style.maxHeight = box.maxHeight;
@@ -1269,7 +1269,7 @@ export class PictureStudioCard extends LitElement {
     const leftPx = toPx(item.position.left, container.width, before.width, axisOffset(anchor, "x"));
     const topPx = toPx(item.position.top, container.height, before.height, axisOffset(anchor, "y"));
 
-    const style = imageBoxStyle(box);
+    const style = imageSizeStyle(box);
     const saved = {
       width: wrapper.style.width,
       height: wrapper.style.height,
@@ -1344,9 +1344,9 @@ export class PictureStudioCard extends LitElement {
                     // The key is never constructed, rather than constructed and
                     // deleted: its presence IS the mode, and `"height" in config`
                     // is what every reader asks. The width can be read straight
-                    // off the config because `normalizeImageBox` already ran on
+                    // off the config because `normalizeImageSize` already ran on
                     // it at load — config.ts spreads it into every image element.
-                    const box: ImageBox = { width: item.config.width };
+                    const box: ImageBox = { size: item.config.size };
                     // Dropping the height changes it, so the item would move
                     // under any anchor whose vertical offset is not zero — and
                     // under `auto` it moves whatever the coordinate is. `refit`

@@ -1,4 +1,4 @@
-import { type ImageBox, imageBoxStyle, type LiveCameraKeys, ratioIsForced } from "../image-box";
+import { type ImageBox, imageSizeStyle, type LiveCameraKeys, ratioIsForced } from "../image-size";
 import {
   type Anchor,
   type AxisBounds,
@@ -88,7 +88,7 @@ interface ResizeState {
   hadHeight: boolean;
   /** The stored height, which a forced ratio keeps dormant. */
   storedHeight: number | undefined;
-  storedWidth: number;
+  storedSize: number;
   forced: boolean;
   /** The stored coordinates, to tell a real change from none. */
   position0: Position;
@@ -192,7 +192,7 @@ export const createResizeController = (options: ResizeOptions) => {
       anchor,
       hadHeight: "height" in config,
       storedHeight: config.height,
-      storedWidth: config.width,
+      storedSize: config.size,
       forced: ratioIsForced(config),
       position0: position,
       clientX: ev.clientX,
@@ -232,7 +232,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // Dropped for the length of the gesture. `max-height: 100%` guards the
     // image file's own ratio — image spec decision 5's channel 3 — and would
     // otherwise cap the drag against the background's height with nothing on
-    // screen to explain the ceiling. `imageBoxStyle` puts it back at the commit.
+    // screen to explain the ceiling. `imageSizeStyle` puts it back at the commit.
     hit.element.style.maxHeight = "";
 
     ev.preventDefault();
@@ -478,10 +478,10 @@ export const createResizeController = (options: ResizeOptions) => {
     const stretched = s.forced ? false : s.hadHeight || s.stretched;
     const scale = s.x.size / s.x.size0;
     const width =
-      s.x.trailing === undefined ? s.storedWidth : percentOfContainer(s.x.size, surfaceBox.width);
+      s.x.trailing === undefined ? s.storedSize : percentOfContainer(s.x.size, surfaceBox.width);
     const height = committedHeight(s, surfaceBox.height, stretched, scale);
 
-    const box: ImageBox = height === undefined ? { width } : { width, height };
+    const box: ImageBox = height === undefined ? { size: width } : { size: width, height };
 
     // Read off the state rather than recomputed: `apply` wrote it under the mode
     // that was live on the last frame, and asking again here would mean asking
@@ -516,7 +516,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // height an item had is the forced ratio, which commits on its own branch.
     const height0 = heightAtPointerDown(s, surfaceBox.height);
     const boxChanged =
-      box.width !== s.storedWidth || (box.height !== undefined && box.height !== height0);
+      box.size !== s.storedSize || (box.height !== undefined && box.height !== height0);
     const moved = position.left !== s.position0.left || position.top !== s.position0.top;
 
     if (!boxChanged && !moved) {
@@ -528,7 +528,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // geometry is identical, so there is no flash, and a commit that Home
     // Assistant coalesces would otherwise leave raw pixels on screen.
     const style = positionStyle(position, s.anchor);
-    const drawn = imageBoxStyle(box);
+    const drawn = imageSizeStyle(box);
     s.hit.element.style.left = style.left;
     s.hit.element.style.top = style.top;
     s.hit.element.style.transform = style.transform;

@@ -21,7 +21,7 @@ import {
   type PictureStudioConfig,
   storedConfig,
 } from "../config";
-import { effectiveBox, type ImageBox, mustHoldTopLeft } from "../image-box";
+import { effectiveBox, type ImageBox, mustHoldTopLeft } from "../image-size";
 import type { Anchor, Position } from "../position";
 import { localizeOwn } from "../strings";
 import type { BadgeConfig, HomeAssistant, VisibilityCondition } from "../types";
@@ -165,7 +165,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
    *
    * `height` is rebuilt rather than spread: the key's *absence* is the
    * keep-ratio mode, and `{ ...config, height: undefined }` would leave a key
-   * present with a value that is not a number — which `normalizeImageBox`
+   * present with a value that is not a number — which `normalizeImageSize`
    * discards on the next read and `"height" in config` reads as present in the
    * meantime.
    */
@@ -182,7 +182,7 @@ export class PictureStudioEditor extends LitElement implements EditorChannel {
     const { height: _dropped, ...rest } = target.config;
     const next: ImageElementConfig = {
       ...rest,
-      width: box.width,
+      size: box.size,
       ...(box.height === undefined ? {} : { height: box.height }),
     };
     const items = config.items.map((item, i): PictureItem => {
