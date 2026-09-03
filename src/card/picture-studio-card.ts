@@ -41,7 +41,7 @@ import type {
 import { createDragController } from "./drag-layer";
 import { createDistortTool } from "./tools/distort-tool";
 import { createResizeTool } from "./tools/resize-tool";
-import { DEFAULT_TOOL, type Tool, type ToolId, type ToolTarget } from "./tools/tool";
+import { DEFAULT_TOOL, type Tool, type ToolId } from "./tools/tool";
 
 /**
  * The slice of `hui-card` a probe uses. Declared rather than imported: it is
@@ -249,6 +249,11 @@ export class PictureStudioCard extends LitElement {
       if (wrapper?.classList.contains("conditional")) {
         this._applyMarkerCorner(wrapper, position);
       }
+      // Unconditional, and `index` is deliberately ignored: the tool draws the
+      // SELECTED item, which is not necessarily the one under the finger — an
+      // item can be dragged while another is selected, since the selection only
+      // arrives at the release.
+      this._renderActiveTool();
     },
     onSelect: (index) => activeEditor()?.select(index, "picture"),
   });
@@ -270,10 +275,21 @@ export class PictureStudioCard extends LitElement {
         if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
         return item.config;
       },
+      getWrapper: (index) => this._wrappers[index],
       onCommit: (index, size, position) => activeEditor()?.patchSize(index, size, position),
     }),
     distort: createDistortTool(),
   };
+
+  /**
+   * The card changing width, the background resolving its natural height, a
+   * theme swapping its tokens: layout used to move the handles for free, and
+   * now nobody would call anything at all. This is the only mechanism in the
+   * design that has no existing counterpart.
+   */
+  private _relayout = new ResizeObserver(() => {
+    this._renderActiveTool();
+  });
 
   private get _activeTool(): Tool {
     return this._tools[this.tool];
@@ -423,12 +439,15 @@ export class PictureStudioCard extends LitElement {
     // press on the image clear the selection. The geometry still comes from
     // .items, through getSurface.
     const root = this.hasUpdated ? this.renderRoot.querySelector(".root") : null;
-    if (this.editing && root instanceof HTMLElement) {
+    const layer = this.hasUpdated ? this.renderRoot.querySelector(".handles") : null;
+    if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
       this._drag.attach(root);
-      this._activeTool.attach(root);
+      this._activeTool.attach(root, layer);
+      this._relayout.observe(root);
     } else {
       this._drag.detach();
       this._activeTool.detach();
+      this._relayout.disconnect();
     }
 
     // Registered on the same condition the drag is armed on, so the editor only
@@ -501,6 +520,7 @@ export class PictureStudioCard extends LitElement {
     // accumulates two orphaned window listeners per commit, each holding a
     // reference to a dead element's state.
     this._activeTool.detach();
+    this._relayout.disconnect();
   }
 
   protected updated(changed: PropertyValues): void {
@@ -566,9 +586,21 @@ export class PictureStudioCard extends LitElement {
       if (oldToolId) {
         this._tools[oldToolId].detach();
       }
+      // Emptied here and not left to the outgoing tool's detach: the layer is
+      // the card's, and `:has(.handles:empty)` must not see a half-cleared one.
+      // Both halves are in this same task, so the outline cannot blink in and
+      // out for a frame between them.
+      const layer = this.renderRoot.querySelector(".handles");
+      if (layer instanceof HTMLElement) {
+        layer.replaceChildren();
+        for (const name of ["--item-x", "--item-y", "--item-w", "--item-h"]) {
+          layer.style.removeProperty(name);
+        }
+      }
       const root = this.renderRoot.querySelector(".root");
-      if (this.editing && root instanceof HTMLElement) {
-        this._activeTool.attach(root);
+      if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
+        this._activeTool.attach(root, layer);
+        this._relayout.observe(root);
       }
     }
 
@@ -576,12 +608,7 @@ export class PictureStudioCard extends LitElement {
     // tool changes. The config case is handled inside _syncItems, which rebuilds
     // wrappers asynchronously before calling render there.
     if (changed.has("selected") || changed.has("tool")) {
-      const sel = this.selected;
-      const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
-      const target: ToolTarget | undefined = wrapper
-        ? { element: wrapper, index: sel as number }
-        : undefined;
-      this._activeTool.render(target);
+      this._renderActiveTool();
     }
   }
 
@@ -881,9 +908,7 @@ export class PictureStudioCard extends LitElement {
     this._applyPositions(items);
     // Render after wrappers are settled: if the shape changed, the above rebuilt
     // the DOM asynchronously and updated() ran before the new wrappers existed.
-    const sel = this.selected;
-    const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
-    this._activeTool.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
+    this._renderActiveTool();
   }
 
   private _createChild(
@@ -1167,6 +1192,17 @@ export class PictureStudioCard extends LitElement {
   }
 
   /**
+   * The one place a ToolTarget is built. Everything that can move an item's box
+   * comes through here: the two gestures, the commit, the selection, and the
+   * relayout nobody announces.
+   */
+  private _renderActiveTool(): void {
+    const sel = this.selected;
+    const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
+    this._activeTool.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
+  }
+
+  /**
    * Point the condition marker towards the inside of the picture, or clear it
    * when there is no marker to point.
    *
@@ -1263,6 +1299,7 @@ export class PictureStudioCard extends LitElement {
         }
         <div class="root ${this.editing ? "editing" : ""} ${this.preview ? "previewing" : ""}">
           <div class="items"></div>
+          <div class="handles"></div>
         </div>
       </ha-card>
     `;
@@ -1328,6 +1365,16 @@ export class PictureStudioCard extends LitElement {
     /* The items container is transparent to pointers; only the wrappers catch them, so
        the image stays clickable between badges. */
     .items {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    /* The chrome's drawing surface: one layer above every item, filled by the
+       active tool and by nothing else. Last child of .root, so it paints above
+       .items by document order and needs no z-index.
+       It must contain NOTHING of its own — not even whitespace — because the
+       outline rule below asks whether it is :empty, and a text node counts. */
+    .handles {
       position: absolute;
       inset: 0;
       pointer-events: none;
@@ -1418,10 +1465,30 @@ export class PictureStudioCard extends LitElement {
     /* Twin ring lives in badge-list.ts under .item.selected (--error-color, for
        items that are selected but refused a form). Two lines, not worth a shared
        module — the comment is the link between them. */
-    .editing .item.selected,
-    .editing .item.dragging {
+    /* The outline speaks for the item only while the active tool draws nothing.
+       A tool that mounts anything into .handles owns the frame instead, and this
+       rule falls silent — which is the whole of spec decision 4. It is the common
+       case, not a fallback: tools apply to an image element and to nothing else,
+       so a badge, an icon and a label all come through here.
+       The form on the left names the selected item, so the ring belongs to it and
+       to nothing else. .dragging used to carry the ring as well, to bridge the
+       frames between a release and the selection arriving through a re-render —
+       the price of dropping it is that a dragged item's ring appears a frame or
+       two after pointerup, roughly when the form redraws. A late ring that is true
+       beats a continuous one that is false.
+       The second condition is the drag below: :empty tests children, not
+       visibility, so a hidden but full layer would leave the selected item with
+       nothing at all. */
+    .root:is(:has(.handles:empty), :has(.item.dragging:not(.selected))) .item.selected {
       outline: var(--psc-ring-width) solid var(--primary-color);
       outline-offset: var(--psc-ring-offset);
+    }
+    /* While an item that is NOT the selection is dragged, the chrome would be
+       pointing at an item nobody is touching. Hidden rather than emptied: the tool
+       keeps drawing underneath and finds its frame intact at the release, with
+       nothing to rebuild. */
+    .root:has(.item.dragging:not(.selected)) .handles {
+      display: none;
     }
     /* The item being edited comes to the front. This is the one exception to
        "no z-index": it is an editor affordance, it never reaches the config,
@@ -1516,17 +1583,12 @@ export class PictureStudioCard extends LitElement {
     .editing .item > * {
       pointer-events: none;
     }
-    /* Handles are mounted by JS on the selected wrapper only, so the old
-       display:none / display:block pair collapses into a single rule.
-       position:absolute is load-bearing: an out-of-flow child cannot shift the
-       wrapper's getBoundingClientRect, which is what both gesture controllers
-       read. */
-    .handle {
+    /* Everything the tool mounts is placed from the four numbers it writes on
+       the layer, so the stylesheet keeps every distance the chrome is made of
+       and TypeScript holds none of them. An overridden --psc-handle-size or
+       ring width still moves all four handles and the frame together. */
+    .handles .handle {
       position: absolute;
-      /* Half the handle, plus the distance the ring stands off the box: the
-         handle's centre then lands ON the ring instead of on the edge the ring
-         surrounds. Derived here, on the handle itself, so an overridden
-         --psc-handle-size in scope is honoured. */
       --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
       width: var(--psc-handle-size, 10px);
       height: var(--psc-handle-size, 10px);
@@ -1535,60 +1597,55 @@ export class PictureStudioCard extends LitElement {
       border: 2px solid var(--primary-color);
       border-radius: 2px;
       touch-action: none;
-    }
-    /* Overrides .editing .item > *, which mutes children so a badge never
-       sees a click. A handle is the exception: it is the target. The handle
-       rule carries one more class (0,3,0 vs 0,2,0), so specificity wins. */
-    .editing .item > .handle {
       pointer-events: auto;
     }
-    /* Handles exist only where mounted, so the .editing .item.selected >
-       prefix is now redundant. */
-    .handle-top-left {
-      top: var(--psc-handle-outset);
-      left: var(--psc-handle-outset);
+    .handles .handle-top-left,
+    .handles .handle-bottom-left {
+      left: calc(var(--item-x) * 1px + var(--psc-handle-outset));
+    }
+    .handles .handle-top-right,
+    .handles .handle-bottom-right {
+      /* The right edge uses ring-centre with a positive sign: the handle must
+         stick out to the right just as the left-edge handle sticks out to the
+         left. --psc-handle-outset subtracts ring-centre, which is right for the
+         start edges but wrong here — so the formula is stated explicitly. */
+      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+    }
+    .handles .handle-top-left,
+    .handles .handle-top-right {
+      top: calc(var(--item-y) * 1px + var(--psc-handle-outset));
+    }
+    .handles .handle-bottom-left,
+    .handles .handle-bottom-right {
+      /* Same reasoning as the right-edge rule above, for the bottom edge. */
+      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+    }
+    .handles .handle-top-left,
+    .handles .handle-bottom-right {
       cursor: nwse-resize;
     }
-    .handle-top-right {
-      top: var(--psc-handle-outset);
-      right: var(--psc-handle-outset);
+    .handles .handle-top-right,
+    .handles .handle-bottom-left {
       cursor: nesw-resize;
     }
-    .handle-bottom-left {
-      bottom: var(--psc-handle-outset);
-      left: var(--psc-handle-outset);
-      cursor: nesw-resize;
+    /* The frame stands where the outline stood: an SVG stroke straddles its
+       path, so a box grown by --psc-ring-centre on each side puts the line's
+       centre exactly on the outline's old centre line. overflow: visible is
+       what lets the outer half of the stroke paint; SVG clips to its viewport
+       otherwise. */
+    .handles .frame {
+      position: absolute;
+      overflow: visible;
+      pointer-events: none;
+      left: calc(var(--item-x) * 1px - var(--psc-ring-centre));
+      top: calc(var(--item-y) * 1px - var(--psc-ring-centre));
+      width: calc(var(--item-w) * 1px + 2 * var(--psc-ring-centre));
+      height: calc(var(--item-h) * 1px + 2 * var(--psc-ring-centre));
     }
-    .handle-bottom-right {
-      bottom: var(--psc-handle-outset);
-      right: var(--psc-handle-outset);
-      cursor: nwse-resize;
-    }
-    /* A side handle is the same square as a corner — decided over a longer
-       pill shape, so that eight handles read as one family. Centred on its
-       edge like the corners, which is also why the floor did not have to move:
-       the clearance bound is W >= 2 * handle size either way. */
-    .handle-top,
-    .handle-bottom {
-      left: calc(50% - var(--psc-handle-size, 10px) / 2);
-      cursor: ns-resize;
-    }
-    .handle-left,
-    .handle-right {
-      top: calc(50% - var(--psc-handle-size, 10px) / 2);
-      cursor: ew-resize;
-    }
-    .handle-top {
-      top: var(--psc-handle-outset);
-    }
-    .handle-bottom {
-      bottom: var(--psc-handle-outset);
-    }
-    .handle-left {
-      left: var(--psc-handle-outset);
-    }
-    .handle-right {
-      right: var(--psc-handle-outset);
+    .handles .frame rect {
+      fill: none;
+      stroke: var(--primary-color);
+      stroke-width: var(--psc-ring-width);
     }
   `;
 }

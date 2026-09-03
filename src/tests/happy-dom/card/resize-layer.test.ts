@@ -22,6 +22,7 @@ const setup = (options?: {
   anchor?: Anchor;
   position?: Position;
   grip?: Grip;
+  onFrame?(): void;
 }) => {
   const box = options?.box ?? { x: 40, y: 30, width: 80, height: 40 };
   const intrinsic = options?.intrinsic ?? 2; // width / height
@@ -84,6 +85,7 @@ const setup = (options?: {
     getPosition: () => options?.position ?? { left: 10, top: 10 },
     getConfig: () => config,
     onCommit: (index, s, position) => commits.push({ index, size: s, position }),
+    onFrame: options?.onFrame,
   });
   controller.attach(root);
 
@@ -232,6 +234,21 @@ describe("createResizeController", () => {
 
     expect(h.commits).toHaveLength(0);
     expect(h.wrapper.style.height).toBe("");
+  });
+
+  it("announces every applied frame through onFrame", () => {
+    let frames = 0;
+    const h = setup({
+      onFrame: () => {
+        frames += 1;
+      },
+    });
+    h.send("pointerdown", 120, 70);
+    expect(frames).toBe(0); // pointerdown applies nothing
+    h.send("pointermove", 160, 80);
+    expect(frames).toBe(1);
+    h.send("pointermove", 170, 90);
+    expect(frames).toBe(2);
   });
 });
 

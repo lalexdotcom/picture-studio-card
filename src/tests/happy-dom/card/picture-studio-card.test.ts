@@ -1541,16 +1541,33 @@ describe("resize handles", () => {
   it("builds four corner handles on the image and none on the icon", async () => {
     const { card } = await editing();
     const [image, icon] = wrappers(card);
-    // Handles are CSS-positioned children of the selected image wrapper.
-    expect(image?.querySelectorAll(".handle")).toHaveLength(4);
-    // The icon (index 1) is not resizable; its wrapper has no handles.
+    const layer = root(card).querySelector(".handles") as HTMLElement;
+    // Handles are now mounted in the shared layer, not inside the wrapper.
+    expect(layer.querySelectorAll(".handle")).toHaveLength(4);
+    // The wrapper itself carries no handles — they live in the layer.
+    expect(image?.querySelectorAll(".handle")).toHaveLength(0);
+    // The icon (index 1) is not resizable; switching selection would clear the layer.
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
+  });
+
+  it("renders an empty handles layer, last inside .root", async () => {
+    const { card } = await editing();
+    (card as unknown as { selected?: number }).selected = 1;
+    await card.updateComplete;
+    const rootEl = root(card).querySelector(".root") as HTMLElement;
+    const layer = rootEl.querySelector(".handles") as HTMLElement;
+    expect(layer).toBeTruthy();
+    // :empty matches only with no child elements AND no text nodes. A newline in
+    // the Lit template would make the layer permanently non-empty and the
+    // outline fallback would never fire again.
+    expect(layer.childNodes.length).toBe(0);
+    expect(rootEl.lastElementChild).toBe(layer);
   });
 
   it("names each handle's grip, which is what the hit test reads", async () => {
     const { card } = await editing();
-    const [image] = wrappers(card);
-    const grips = [...(image?.querySelectorAll(".handle") ?? [])].map(
+    const layer = root(card).querySelector(".handles") as HTMLElement;
+    const grips = [...layer.querySelectorAll(".handle")].map(
       (h) => (h as HTMLElement).dataset.grip,
     );
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
@@ -1563,7 +1580,7 @@ describe("resize handles", () => {
     // shows them, and position:absolute keeps mounting one from shifting any
     // wrapper's box.
     const rules = cssRules(PictureStudioCard.styles);
-    expect(rules.get(".handle")).toMatch("position: absolute");
+    expect(rules.get(".handles .handle")).toMatch("position: absolute");
     expect(rules.get(".editing .item.selected > .handle")).toBeUndefined();
   });
 
@@ -1723,6 +1740,83 @@ describe("resize handles", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", shiftKey: true }));
 
     expect(wrapper.style.height).toBe(heightAfterGestureStart);
+  });
+
+  it("redraws the active tool while a different item is dragged", async () => {
+    const { card } = await editing();
+    let renders = 0;
+    const tools = (
+      card as unknown as {
+        _tools: Record<string, { render(t: unknown): void }>;
+      }
+    )._tools;
+    const resizeTool = tools.resize;
+    if (!resizeTool) throw new Error("resize tool not found");
+    const real = resizeTool.render.bind(resizeTool);
+    resizeTool.render = (t: unknown) => {
+      renders += 1;
+      real(t);
+    };
+
+    const surface = root(card).querySelector(".items") as HTMLElement;
+    surface.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const icon = wrappers(card)[1] as HTMLElement;
+    icon.setPointerCapture = () => undefined;
+    icon.releasePointerCapture = () => undefined;
+    icon.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        pointerId: 7,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+        bubbles: true,
+      }),
+    );
+    icon.dispatchEvent(
+      new PointerEvent("pointermove", { pointerId: 7, clientX: 130, clientY: 120, bubbles: true }),
+    );
+    expect(renders).toBeGreaterThan(0);
+    icon.dispatchEvent(
+      new PointerEvent("pointerup", {
+        pointerId: 7,
+        button: 0,
+        clientX: 130,
+        clientY: 120,
+        bubbles: true,
+      }),
+    );
+  });
+
+  it("empties the layer and redraws in one task when the tool changes", async () => {
+    const { card } = await editing();
+    const layer = root(card).querySelector(".handles") as HTMLElement;
+    expect(layer.childElementCount).toBeGreaterThan(0);
+
+    // Neutralise the outgoing tool's own cleanup so the card's explicit
+    // emptying is the only thing that can satisfy the assertions below.
+    // Without this, detach() → unmount() would clear the layer regardless
+    // of whether the card does its part, and the test could not go red.
+    const tools = (card as unknown as { _tools: Record<string, { detach(): void }> })._tools;
+    if (!tools.resize) throw new Error("resize tool not found");
+    tools.resize.detach = () => {};
+
+    // The editor is the authority on the active tool; the card mirrors it.
+    (card as unknown as { tool: string }).tool = "distort";
+    await card.updateComplete;
+
+    expect(layer.childElementCount).toBe(0);
+    expect(layer.style.getPropertyValue("--item-w")).toBe("");
   });
 });
 

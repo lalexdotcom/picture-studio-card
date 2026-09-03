@@ -26,7 +26,12 @@ export interface Tool {
    * the item in real time.
    */
   render(target: ToolTarget | undefined): void;
-  attach(root: HTMLElement): void;
+  /**
+   * `root` is where the tool listens; `layer` is where it draws. Two nodes and
+   * not one: the pointer must be caught over the whole picture, while the
+   * drawing belongs to a surface that is emptied whenever the tool changes.
+   */
+  attach(root: HTMLElement, layer: HTMLElement): void;
   detach(): void;
   /** Single owner of the hit test for its own handles. */
   hit(target: EventTarget | null): ResizeHit | undefined;

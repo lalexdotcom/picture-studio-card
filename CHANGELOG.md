@@ -4,16 +4,19 @@
 
 ### Changed
 
+- While you drag an item that is not the one you have selected, only the
+  selected item keeps its outline — the one whose settings are open beside the
+  picture. Until now both were outlined, and the one you were dragging lost its
+  outline again as soon as you let go. Its outline now appears when you drop it,
+  which is when it actually becomes the selected item.
 - **An image now has one size instead of a width and a height, and it always
   keeps its own proportions.** The setting is called **Size**, it is a slider
   from 1 to 100 % of the background's width, and the picture's height follows
   from its own shape. Everything that existed to break the proportions is gone
   with the height: the four handles at the middle of each edge, **Shift** on a
   corner, the **Keep proportions** checkbox, and the **Restore proportions**
-  button. Stretching a picture returns with the distortion, in a later
-  pre-release, where it will be one case of pulling the four corners around.
-  Dragging a corner keeps the proportions, and **Alt** still resizes around the
-  item's anchor.
+  button. Dragging a corner keeps the proportions, and **Alt** still resizes
+  around the item's anchor.
 - **If you are testing `1.6.0-beta.1`, your images lose the size you gave
   them.** The `width` and `height` keys are not read any more and are not
   converted: an image falls back to a fifth of the background, and you set it
