@@ -1,5 +1,4 @@
 import { execSync } from "node:child_process";
-import { resolve } from "node:path";
 import { defineConfig, type Rspack, rspack } from "@rslib/core";
 
 /**
@@ -45,23 +44,27 @@ const buildStamp = (): string => {
  * `BannerPlugin` takes a `BannerFunction` that runs per compilation, which is the
  * hook this needs — measured: the stamp followed a commit made mid-watch.
  *
- * *The file dependency, not `dev.watchFiles`.* A commit alone changes no source
- * file, so nothing would ask for the rebuild the banner rides on and the stamp
- * would only catch up at the next edit. `dev.watchFiles` documents itself as
- * triggering "a restart request for the dev server **or watch build**", and it
- * does not: measured, `.git/logs/HEAD` changed under a running
- * `rslib build --watch` and neither a restart nor a rebuild followed — the
- * request has nobody listening outside the dev server. Registering the file as a
- * compilation dependency is the bundler-native way, and it buys an incremental
- * rebuild rather than a full restart.
+ * **The limit, which three attempts failed to remove.** A commit changes no
+ * source file, so nothing asks for a rebuild and the stamp keeps naming the
+ * previous commit until your next edit — which, in a dev loop, is seconds away.
+ * Making git itself trigger the rebuild was tried and does not work here:
  *
- * `.git/logs/HEAD` and not `.git/HEAD`: the reflog moves on *every* HEAD change —
- * commit, checkout, reset — while `.git/HEAD` only moves when the branch does,
- * and `refs/heads/<branch>` may not exist at all once refs are packed.
+ * - `dev.watchFiles` with `type: "restart"` documents itself as triggering "a
+ *   restart request for the dev server **or watch build**". Measured:
+ *   `.git/logs/HEAD` changed under a running `rslib build --watch` and neither a
+ *   restart nor a rebuild followed. The request has nobody listening outside the
+ *   dev server.
+ * - `compilation.fileDependencies.add(reflog)` is the bundler-native idiom, from
+ *   `thisCompilation` and then from `afterCompile`. Measured: neither made the
+ *   watcher react to the reflog moving.
+ * - Touching a source file from outside does trigger a rebuild, but an unchanged
+ *   file re-emits nothing, and the banner is applied at emit — so the stamp does
+ *   not move either.
  *
- * The dirty marker is the one thing this cannot chase on its own: nothing under
- * `.git/` changes when you edit a file. It does not need to — the edit itself is
- * what triggers the rebuild.
+ * Do not re-derive this. `.git/logs/HEAD` is the right file to watch if a fourth
+ * attempt is ever made — the reflog moves on *every* HEAD change, while
+ * `.git/HEAD` only moves when the branch does and `refs/heads/<branch>` may not
+ * exist at all once refs are packed.
  *
  * The ritual around all this is unchanged and still necessary: bump N in
  * `.ha/config/.storage/lovelace_resources`, rebuild, restart the container.
@@ -77,11 +80,6 @@ const buildStampPlugin: Rspack.RspackPluginInstance = {
       raw: true,
       entryOnly: true,
     }).apply(compiler);
-
-    const reflog = resolve(".git/logs/HEAD");
-    compiler.hooks.thisCompilation.tap("psc-build-stamp", (compilation) => {
-      compilation.fileDependencies.add(reflog);
-    });
   },
 };
 
