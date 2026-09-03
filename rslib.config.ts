@@ -25,9 +25,13 @@ const WATCHING = process.argv.includes("--watch");
 const buildStamp = (): string => {
   if (!WATCHING) return "";
   try {
-    const sha = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
-    const dirty = execSync("git status --porcelain", { encoding: "utf8" }).trim() !== "";
-    return `${sha}${dirty ? "+" : ""}`;
+    const git = (args: string): string => execSync(`git ${args}`, { encoding: "utf8" }).trim();
+    // The branch earns its place: two watchers on two branches produce bundles
+    // a SHA alone does not tell apart at a glance, and the branch is what you
+    // were thinking in when you went looking at the toolbar.
+    return `${git("rev-parse --abbrev-ref HEAD")} ${git("rev-parse --short HEAD")}${
+      git("status --porcelain") !== "" ? "+" : ""
+    }`;
   } catch {
     return "unknown";
   }
