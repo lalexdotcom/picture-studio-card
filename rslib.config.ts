@@ -57,9 +57,19 @@ const buildStamp = (): string => {
  * - `compilation.fileDependencies.add(reflog)` is the bundler-native idiom, from
  *   `thisCompilation` and then from `afterCompile`. Measured: neither made the
  *   watcher react to the reflog moving.
+ * - `watching.invalidate()`, the supported "build again" call, from our own
+ *   `fs.watch` on the reflog. It does run a compilation — and paired with
+ *   `fileDependencies.add`, `invalidateWithChangesAndRemovals` even gets rspack
+ *   to log `building .git/logs/HEAD`. But nothing is emitted, so the banner has
+ *   no asset to stamp. Forcing `experiments.incremental` off did not change it.
  * - Touching a source file from outside does trigger a rebuild, but an unchanged
- *   file re-emits nothing, and the banner is applied at emit — so the stamp does
- *   not move either.
+ *   file re-emits nothing either.
+ *
+ * **The root cause, which is why none of them can work.** The banner is applied
+ * to an asset as it is generated. A commit changes no module, so no chunk is
+ * regenerated, so there is no asset to stamp — however loudly you ask for a
+ * rebuild. Only a real change to a module moves the stamp, which is exactly what
+ * the first edit after a commit is.
  *
  * Do not re-derive this. `.git/logs/HEAD` is the right file to watch if a fourth
  * attempt is ever made — the reflog moves on *every* HEAD change, while
