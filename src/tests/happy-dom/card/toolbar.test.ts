@@ -164,4 +164,16 @@ describe("the toolbar", () => {
     const el = await mount(badgeItem, 0);
     expect(el.renderRoot.querySelectorAll(".tools button.tool")).toHaveLength(0);
   });
+
+  /**
+   * The build stamp is a watch-mode affordance: `rslib.config.ts` defines it as
+   * an empty string unless the CLI carried `--watch`, and an empty stamp renders
+   * nothing. This environment does not run the bundler, so `__BUILD_STAMP__` is
+   * absent — the same code path a published build takes, which is what makes
+   * this a real guard rather than a coincidence of the test setup.
+   */
+  it("shows no build stamp when the bundle carries none", async () => {
+    const el = await mount(imageItem, 0);
+    expect(el.renderRoot.querySelector(".stamp")).toBeNull();
+  });
 });

@@ -16,6 +16,25 @@ import { DEFAULT_TOOL, type ToolId } from "./tools/tool";
  * every config change and never survives a gesture, so there is nothing to go
  * stale between a read and a write.
  */
+/**
+ * The build the browser is actually running — shown in watch mode only.
+ *
+ * Injected by `rslib.config.ts` as `git rev-parse --short HEAD`, with a `+` when
+ * the tree was dirty. It exists because the dev setup registers the card as
+ * `picture-studio.js?v=N` with N fixed: rebuilding `dist/` does not change the
+ * URL, the browser keeps serving its cache, and a hard reload does not reliably
+ * dislodge it. Reading the stamp off the toolbar is the only cheap way to know
+ * what is on screen.
+ *
+ * **An empty string means "not a watch build", and nothing renders** — that is
+ * the whole gate, and it is why this can sit in the shipped source without ever
+ * reaching a user. The `typeof` guard is for the test environments, which do not
+ * run the bundler, so the define is absent and a bare reference would throw;
+ * they get an empty stamp too, and the toolbar's markup stays what a user sees.
+ */
+declare const __BUILD_STAMP__: string;
+const buildStamp = (): string => (typeof __BUILD_STAMP__ === "string" ? __BUILD_STAMP__ : "");
+
 export class PictureStudioToolbar extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -48,6 +67,7 @@ export class PictureStudioToolbar extends LitElement {
             ? html`<hr class="sep" /><div class="tools">${this._renderTools()}</div>`
             : nothing
         }
+        ${buildStamp() ? html`<span class="stamp" title="build">${buildStamp()}</span>` : nothing}
       </div>
       <dialog
         @click=${this._backdropClick}
@@ -228,6 +248,16 @@ export class PictureStudioToolbar extends LitElement {
         var(--psc-toolbar-icon-size, 18px) + 2 * var(--psc-toolbar-button-padding, 1px) + 2 *
           var(--psc-toolbar-border-width, 1px) + 2 * var(--psc-toolbar-padding-block, 4px)
       );
+    }
+    /* The build stamp, present in watch builds only. Pushed to the far end by
+       margin-left: auto so it never competes with a control for the eye, and
+       deliberately not a button: nothing here is clickable. */
+    .stamp {
+      margin-left: auto;
+      font-family: var(--ha-font-family-code, monospace);
+      font-size: 11px;
+      opacity: 0.55;
+      user-select: text;
     }
     /* Buttons read as buttons: they borrow Home Assistant's badge surface — the
        card background over a hairline border — which is the same recipe a badge
