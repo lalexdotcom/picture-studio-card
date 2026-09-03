@@ -19,21 +19,23 @@ import { DEFAULT_TOOL, type ToolId } from "./tools/tool";
 /**
  * The build the browser is actually running — shown in watch mode only.
  *
- * Injected by `rslib.config.ts` as `git rev-parse --short HEAD`, with a `+` when
- * the tree was dirty. It exists because the dev setup registers the card as
- * `picture-studio.js?v=N` with N fixed: rebuilding `dist/` does not change the
- * URL, the browser keeps serving its cache, and a hard reload does not reliably
- * dislodge it. Reading the stamp off the toolbar is the only cheap way to know
- * what is on screen.
+ * `rslib.config.ts` prepends `globalThis.__PSC_BUILD__ = "<branch> <sha>[+]"` to
+ * the bundle, from a `BannerPlugin` it only constructs under `--watch`. It exists
+ * because the dev setup registers the card as `picture-studio.js?v=N` with N
+ * fixed: rebuilding `dist/` does not change the URL, the browser keeps serving
+ * its cache, and a hard reload does not reliably dislodge it. Reading the stamp
+ * off the toolbar is the only cheap way to know what is on screen.
  *
- * **An empty string means "not a watch build", and nothing renders** — that is
- * the whole gate, and it is why this can sit in the shipped source without ever
- * reaching a user. The `typeof` guard is for the test environments, which do not
- * run the bundler, so the define is absent and a bare reference would throw;
- * they get an empty stamp too, and the toolbar's markup stays what a user sees.
+ * **Absent means "not a watch build", and nothing renders** — that is the whole
+ * gate, and it is why this can sit in the shipped source without ever reaching a
+ * user. It is also what the test environments see, since they run no bundler:
+ * they take exactly the code path a published build takes.
+ *
+ * A global rather than a `define` because the value has to be recomputed on
+ * every rebuild, and only a banner function gets called that often. See the
+ * config for what was measured.
  */
-declare const __BUILD_STAMP__: string;
-const buildStamp = (): string => (typeof __BUILD_STAMP__ === "string" ? __BUILD_STAMP__ : "");
+const buildStamp = (): string => (globalThis as { __PSC_BUILD__?: string }).__PSC_BUILD__ ?? "";
 
 export class PictureStudioToolbar extends LitElement {
   static properties = {
