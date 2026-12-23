@@ -857,6 +857,13 @@ differs from it on purpose is below; a future port must not flatten it.
   does not have.
 - **`tokenizers<1` for MemPalace**: 1.0 breaks chromadb (chroma-core/chroma#8097)
   and nothing gets mined. The template did not have the constraint.
+- **A save stuck on "Running 'Biome' Formatter" is the Biome server, not the
+  configuration.** Up to 2.5.15 it re-registers with VS Code on every
+  configuration change, and after a burst of them it stopped reading the
+  editor's messages; `ss -xp` shows the unread bytes on its socket. 2.6.12
+  registers once. The hang itself was never reproduced outside VS Code, so if it
+  returns, that upgrade was not the whole cure. To get out: Skip, then
+  "Developer: Reload Window".
 - **No Serena in a session?** `/tmp/serena-post-start.log`, then
   `/tmp/serena-mcp.log`. `.devcontainer/post-start.sh` is safe to re-run.
 
