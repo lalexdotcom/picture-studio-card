@@ -42,5 +42,23 @@
 	"search.exclude": {
 		"**/dist": true,
 		"**/node_modules": true
-	}
+	},
+	"workbench.colorCustomizations": {
+		"commandCenter.border": "#e7e7e799",
+		"commandCenter.foreground": "#e7e7e7",
+		"sash.hoverBorder": "#1f6fd0",
+		"statusBar.background": "#1857a4",
+		"statusBar.debuggingBackground": "#1857a4",
+		"statusBar.debuggingForeground": "#e7e7e7",
+		"statusBar.foreground": "#e7e7e7",
+		"statusBar.inactiveBackground": "#1857a4",
+		"statusBarItem.hoverBackground": "#1f6fd0",
+		"statusBarItem.remoteBackground": "#530c2c",
+		"statusBarItem.remoteForeground": "#e7e7e7",
+		"titleBar.activeBackground": "#1857a4",
+		"titleBar.activeForeground": "#e7e7e7",
+		"titleBar.inactiveBackground": "#1857a499",
+		"titleBar.inactiveForeground": "#e7e7e799"
+	},
+	"peacock.remoteColor": "#1857a4"
 }

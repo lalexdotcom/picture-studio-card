@@ -20,8 +20,7 @@ import { elementLabel } from "./element-catalog";
  */
 
 export type NewItem =
-  | { type: "badge"; config: BadgeConfig }
-  | { type: "element"; config: ElementConfig };
+  { type: "badge"; config: BadgeConfig } | { type: "element"; config: ElementConfig };
 
 /** A new item lands centered with the automatic anchor, ready to be dragged. */
 export const addItem = (items: PictureItem[], item: NewItem): PictureItem[] => [
