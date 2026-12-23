@@ -13,7 +13,7 @@ import {
   isDefaultElementSize,
   normalizeElementSize,
 } from "./element-size";
-import { DEFAULT_IMAGE_SIZE, type ImageSizing, normalizeImageSize } from "./image-size";
+import { DEFAULT_IMAGE_WIDTH, type ImageBox, normalizeImageBox } from "./image-box";
 import {
   type Anchor,
   DEFAULT_POSITION,
@@ -145,7 +145,7 @@ export type PictureItem = BadgeItem | ElementItem | UnknownItem;
  * nothing by itself. The card's own config carries both, in two sections, and
  * this mirrors it rather than inventing a clearer arrangement that would disagree.
  */
-export interface ImageElementConfig extends ImageSizing {
+export interface ImageElementConfig extends ImageBox {
   type: "image";
   image?: ImageSource;
   dark_mode_image?: ImageSource;
@@ -378,13 +378,10 @@ export const normalizeElementConfig = (
     } as StateLabelConfig;
   }
   if (raw.type === "image") {
-    // Destructure `height` out so a hand-written YAML value is silently
-    // discarded: the image always keeps its natural proportions now.
-    const { height: _dropped, ...rawRest } = raw;
     return {
-      ...rawRest,
+      ...raw,
       type: "image",
-      size: normalizeImageSize(raw),
+      ...normalizeImageBox(raw),
     } as ImageElementConfig;
   }
   // Unreachable: normalizeConfig checks the kind before calling, because only it
@@ -556,9 +553,10 @@ export const storedConfig = (config: PictureStudioConfig): Record<string, unknow
         // No `common()` here: an image has no ElementSize and no halo. `rest`
         // carries every hui-image key untouched, which is what keeps a
         // hand-written `camera_view` alive across an editor commit.
-        const { size, ...rest } = element;
+        const { width, height, ...rest } = element;
         const config: Record<string, unknown> = { ...rest };
-        if (size !== DEFAULT_IMAGE_SIZE) config.size = size;
+        if (width !== DEFAULT_IMAGE_WIDTH) config.width = width;
+        if (height !== undefined) config.height = height;
         stored.config = config;
       } else {
         assertNever(element, "element kind");

@@ -3,7 +3,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { type ImageElementConfig, imagePath } from "../config";
 import { IMAGE_KIND, withDefaultActions } from "../element-kinds";
 import { hassRenderChanged } from "../has-changed";
-import { ratioIsForced } from "../image-size";
+import { effectiveBox, ratioIsForced } from "../image-box";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import type { HomeAssistant } from "../types";
 import { bindActions, isClickable, relayActions } from "./item-actions";
@@ -177,12 +177,25 @@ export class PictureStudioImage extends LitElement {
     _config: { state: true },
     _hass: { state: true },
     editing: { type: Boolean },
+    stretch: { type: Boolean },
     _ratioHint: { state: true },
   };
 
   declare _config?: ImageElementConfig;
   declare _hass?: HomeAssistant;
   declare editing: boolean;
+  /**
+   * A fit mode the gesture imposes before the config catches up.
+   *
+   * During a resize no `setConfig` fires, so an element whose box has just
+   * gained a pixel height would still render `contain` and sit letterboxed
+   * inside the selection ring until the release flipped it to `fill`. The card
+   * pushes this for the length of the gesture and drops it at the commit, which
+   * restores the derived value. `undefined` means "read the config", which is
+   * every moment outside a gesture.
+   */
+  declare stretch: boolean | undefined;
+
   /**
    * The remembered shape of this picture, handed to `hui-image` for its first
    * render and **dropped the moment it has measured the picture itself**.
@@ -292,7 +305,7 @@ export class PictureStudioImage extends LitElement {
         .stateFilter=${config.state_filter}
         .filter=${config.filter}
         .darkModeFilter=${config.dark_mode_filter}
-        .fitMode=${"contain"}
+        .fitMode=${(this.stretch ?? effectiveBox(config).height !== undefined) ? "fill" : "contain"}
         .aspectRatio=${this._ratioHint}
       ></hui-image>
     `,
@@ -305,11 +318,22 @@ export class PictureStudioImage extends LitElement {
    * paint. Taken in `updated` it would arrive one frame after the frame it
    * exists to fill.
    *
-   * There is no imposed height left for a `.ratio` container to defeat.
+   * **Only in keep-ratio mode**, and that is not a refinement — it is the same
+   * rule that makes `aspect_ratio` the one background key an image element must
+   * not take. A ratio, remembered or configured, makes `hui-image` build its
+   * `.ratio` container — `height: 0` plus a padding box — which defeats the
+   * height the card imposes. Measured in a real Home Assistant: a camera item
+   * at width 39 / height 14 opened with the remembered `"375x257"` and drew its
+   * picture 241 px tall inside a 145 px frame. A forced ratio (a live camera)
+   * has no height to defeat, which is why the question is asked of
+   * `effectiveBox` and not of the stored config.
    */
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has("_config") && this._config) {
-      this._ratioHint = recallRatio(pictureKey(this._config));
+      this._ratioHint =
+        effectiveBox(this._config).height === undefined
+          ? recallRatio(pictureKey(this._config))
+          : undefined;
     }
   }
 
@@ -348,11 +372,9 @@ export class PictureStudioImage extends LitElement {
   static styles = [
     css`
       /* An image opts out of interactionStyles: a glyph that grows is an answer
-         to the pointer; a photograph that grows is a rendering defect. Leaving
-         transform free on this host also lets the second plan place a matrix3d
-         here without fighting the grow transition. The cursor is still given by
-         the card (.item:has(> [clickable])) since the element sets the clickable
-         attribute on itself. */
+         to the pointer; a photograph that grows is a rendering defect. The
+         cursor is still given by the card (.item:has(> [clickable])) since the
+         element sets the clickable attribute on itself. */
       /* Every link of the chain is ours, which is the whole reason this element
          exists rather than a hui-image-element: the wrapper's box reaches the
          <img> because nothing unstyled sits between them. */

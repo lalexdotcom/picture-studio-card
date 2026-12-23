@@ -1,7 +1,8 @@
-import { afterEach, expect, it } from "@rstest/core";
+import { afterEach, describe, expect, it } from "@rstest/core";
 import {
   cleanup,
   enterEditing,
+  flush,
   LAYER,
   mountCard,
   move,
@@ -25,7 +26,7 @@ afterEach(cleanup);
  * harness's `HuiImageStub` reads to apply an aspect ratio — which is what makes
  * a keep-ratio assertion precise without touching production code.
  */
-const imageCard = (image: string, size: number): unknown => ({
+const imageCard = (image: string, width: number): unknown => ({
   type: "custom:picture-studio",
   image: "/local/plan.png",
   items: [
@@ -33,7 +34,7 @@ const imageCard = (image: string, size: number): unknown => ({
       type: "element",
       position: { top: "0%", left: "0%" },
       anchor: "top-left",
-      config: { type: "image", image, size },
+      config: { type: "image", image, width },
     },
   ],
 });
@@ -49,6 +50,30 @@ const armed = async (config: unknown) => {
   await card.updateComplete;
   const handle = root(card).querySelector(".handles .handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
+};
+
+/** `--psc-ring-centre` at its default: how far the frame stands off the item. */
+const RING = 2;
+
+/**
+ * The frame against the ITEM, never against the handles: both are placed from
+ * the same four variables, so they agree with each other however stale they are.
+ */
+const expectFrameOnItem = (card: Awaited<ReturnType<typeof mountCard>>): void => {
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
+  expect(item.left - frame.left).toBeCloseTo(RING, 1);
+  expect(item.top - frame.top).toBeCloseTo(RING, 1);
+  expect(frame.right - item.right).toBeCloseTo(RING, 1);
+  expect(frame.bottom - item.bottom).toBeCloseTo(RING, 1);
+};
+
+const cancel = async (target: HTMLElement): Promise<void> => {
+  // The harness's gestures run on pointer 1.
+  target.dispatchEvent(
+    new PointerEvent("pointercancel", { pointerId: 1, bubbles: true, composed: true }),
+  );
+  await flush();
 };
 
 /**
@@ -85,6 +110,62 @@ it("renders the committed box where the gesture drew it", async () => {
 });
 
 /**
+ * The transient fit mode. A free resize gives the box a pixel height while the
+ * config still has none, so without the override the image would sit
+ * letterboxed inside the ring and snap to fill at the release.
+ */
+it("fills the box during a free resize, not only after the commit", async () => {
+  const { card, wrapper, handle } = await armed(imageCard("/wide-2x1.png", 20));
+
+  await press(card, handle, { x: 80, y: 40 });
+  await move(card, handle, { x: 200, y: 160 }, { shiftKey: true });
+
+  const image = wrapper.querySelector("picture-studio-image") as HTMLElement & {
+    shadowRoot: ShadowRoot | null;
+  };
+  const hui = image.shadowRoot?.querySelector("hui-image") as
+    | (HTMLElement & { fitMode?: string })
+    | null;
+  expect(hui?.fitMode).toBe("fill");
+});
+
+/**
+ * The one claim happy-dom cannot make: it has no layout, so the frozen height
+ * there is the stub's stored number rather than the image's own. Only a real
+ * engine can prove that an east/west drag leaves the *drawn* height where it
+ * was while the width moves — which is the whole reason a side handle exists.
+ *
+ * Targeted break: removing `|| free` from `const stretched = state.forced ?
+ * false : state.hadHeight || free` in `apply()` clears the height for side
+ * handles with no stored height (stretched → false → height=""), letting the
+ * browser let it track the ratio as the width grows. Measured RED: height went
+ * from 80px to 110px (the 2:1 ratio applied to the new width). 2026-08-31.
+ */
+it("an east/west drag keeps the drawn height while the width changes", async () => {
+  // 40% of 400px = 160px wide; 2:1 ratio -> 80px tall; no stored height (keep-ratio).
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 40));
+  const before = rectInLayer(card, wrapper);
+
+  const handle = root(card).querySelector(".handle-right") as HTMLElement;
+  // Press at the right edge, vertically centred.
+  await press(card, handle, { x: before.left + before.width, y: before.top + before.height / 2 });
+  // Move 60px further right — well past the ">50px wider" threshold.
+  await move(card, handle, {
+    x: before.left + before.width + 60,
+    y: before.top + before.height / 2,
+  });
+
+  const during = rectInLayer(card, wrapper);
+  expect(during.width).toBeGreaterThan(before.width + 50);
+  expect(during.height).toBeCloseTo(before.height, 1);
+
+  await release(card, handle, {
+    x: before.left + before.width + 60,
+    y: before.top + before.height / 2,
+  });
+});
+
+/**
  * The clamp: a corner pushed past the background stops at it, and the ratio is
  * exact all the way to the stop. Per-axis clamping would distort here.
  */
@@ -110,7 +191,7 @@ it("stops at the background without distorting on the way", async () => {
  * the fix: every handle sat 2 px inside the ring — a fifth of a 10 px handle,
  * and visible.
  */
-it("centres every corner handle on the selection ring, not on the box it surrounds", async () => {
+it("centres every handle on the selection ring, not on the box it surrounds", async () => {
   const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 30));
   // Home Assistant always defines it; the harness does not, and without it the
   // whole `stroke` shorthand is invalid at computed-value time and the frame is
@@ -119,12 +200,23 @@ it("centres every corner handle on the selection ring, not on the box it surroun
   const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
   const box = wrapper.getBoundingClientRect();
-  // Verifies that size: 30 was applied; a dead key would produce the 20 % default.
+  // Verifies that width: 30 was applied; a dead key would produce the 20 % default.
   expect(box.right - box.left).toBeCloseTo(0.3 * LAYER.width, 1);
   const centre = (grip: string): { x: number; y: number } => {
     const r = (root(card).querySelector(`.handle-${grip}`) as HTMLElement).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
+
+  const middle = { x: (frame.left + frame.right) / 2, y: (frame.top + frame.bottom) / 2 };
+  for (const [grip, x, y] of [
+    ["top", middle.x, frame.top],
+    ["bottom", middle.x, frame.bottom],
+    ["left", frame.left, middle.y],
+    ["right", frame.right, middle.y],
+  ] as const) {
+    expect(centre(grip).x).toBeCloseTo(x, 1);
+    expect(centre(grip).y).toBeCloseTo(y, 1);
+  }
 
   const corner = centre("top-left");
   expect(corner.x).toBeCloseTo(frame.left, 1);
@@ -164,6 +256,7 @@ it("handles follow the item during a resize gesture", async () => {
   const br = centre("bottom-right");
   expect(br.x).toBeCloseTo(frame.right, 1);
   expect(br.y).toBeCloseTo(frame.bottom, 1);
+  expectFrameOnItem(card);
 });
 
 /**
@@ -196,6 +289,7 @@ it("handles stay on the ring after a resize commits", async () => {
   const br = centre("bottom-right");
   expect(br.x).toBeCloseTo(frame.right, 0);
   expect(br.y).toBeCloseTo(frame.bottom, 0);
+  expectFrameOnItem(card);
 });
 
 /**
@@ -236,6 +330,87 @@ it("handles follow the item during a body drag", async () => {
   const br = centre("bottom-right");
   expect(br.x).toBeCloseTo(frame.right, 1);
   expect(br.y).toBeCloseTo(frame.bottom, 1);
+  expectFrameOnItem(card);
+});
+
+/**
+ * Every way the item's box can change must carry the frame with it. While the
+ * handles were children of the wrapper, layout did it for free; on their own
+ * layer, a path that forgets to redraw leaves them where the item used to be.
+ */
+describe("the frame stays on the item", () => {
+  it("during a free corner drag, and when SHIFT is let go with the pointer still", async () => {
+    const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, handle, { x: 80, y: 40 });
+    await move(card, handle, { x: 160, y: 140 }, { shiftKey: true });
+    expectFrameOnItem(card);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift", shiftKey: false }));
+    expectFrameOnItem(card);
+  });
+
+  it("during a side drag", async () => {
+    const { card } = await armed(imageCard("/wide-2x1.png", 20));
+    const handle = root(card).querySelector(".handle-right") as HTMLElement;
+    await press(card, handle, { x: 80, y: 20 });
+    await move(card, handle, { x: 150, y: 20 });
+    expectFrameOnItem(card);
+  });
+
+  it("after a click that jittered without becoming a drag", async () => {
+    const { card, spy, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, wrapper, { x: 40, y: 20 });
+    await move(card, wrapper, { x: 43, y: 22 });
+    await release(card, wrapper, { x: 43, y: 22 });
+    expect(spy.commits).toHaveLength(0);
+    expectFrameOnItem(card);
+  });
+
+  it("after a drag the system cancelled", async () => {
+    const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, wrapper, { x: 40, y: 20 });
+    await move(card, wrapper, { x: 140, y: 60 });
+    await cancel(wrapper);
+    expectFrameOnItem(card);
+  });
+
+  it("after a resize the system cancelled", async () => {
+    const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, handle, { x: 80, y: 40 });
+    await move(card, handle, { x: 160, y: 80 });
+    await cancel(handle);
+    expectFrameOnItem(card);
+  });
+
+  it("when the picture takes another shape by itself", async () => {
+    const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+    const before = wrapper.getBoundingClientRect().height;
+    // What a picture that finishes loading does: the box follows, and neither
+    // the config nor the card's own size has changed.
+    const hui = wrapper.firstElementChild?.shadowRoot?.querySelector("hui-image") as HTMLElement;
+    hui.style.height = "auto";
+    hui.style.aspectRatio = "1 / 1";
+    await flush();
+    await flush();
+    expect(wrapper.getBoundingClientRect().height).toBeGreaterThan(before + 20);
+    expectFrameOnItem(card);
+  });
+});
+
+/**
+ * A handle straddles the corner, so a sliver of it lies over the picture. The
+ * selected item carries a z-index; if that number could reach the chrome, the
+ * sliver would be painted under the image and answer as the image — a press
+ * there would move the item instead of resizing it.
+ */
+it("keeps the handles above the selected item where the two overlap", async () => {
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+
+  // Two pixels in, not one: the wrapper's rounded corner is no hit target, and a
+  // point inside that curve would answer "handle" whatever the stacking is.
+  const box = wrapper.getBoundingClientRect();
+  const hit = (card.renderRoot as ShadowRoot).elementFromPoint(box.right - 2, box.bottom - 2);
+
+  expect(hit?.className).toBe("handle handle-bottom-right");
 });
 
 /**
@@ -259,7 +434,7 @@ it("outlines a selected badge and frames a selected image", async () => {
         type: "element",
         position: { top: "0%", left: "0%" },
         anchor: "top-left",
-        config: { type: "image", image: "/wide-2x1.png", size: 20 },
+        config: { type: "image", image: "/wide-2x1.png", width: 20 },
       },
     ],
   });

@@ -118,12 +118,10 @@ describe("a real change", () => {
     let selected: number | undefined = 1;
     const editor: EditorChannel = {
       patchPosition: () => {},
-      patchSize: () => {},
+      patchBox: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => selected,
-      tool: () => "resize",
-      setTool: () => {},
     };
     card.preview = true;
     releaseEditor = registerEditor(editor);
@@ -143,49 +141,6 @@ describe("a real change", () => {
     expect(
       background(card).setConfigCalls + badges(card).reduce((sum, b) => sum + b.setConfigCalls, 0),
     ).toBe(before);
-  });
-});
-
-describe("the active tool survives a card rebuild", () => {
-  // Home Assistant destroys and recreates the card element on every config
-  // change. This test models that: the original card is removed and a fresh
-  // element is mounted against the same registered editor. The tool must read
-  // back from the editor's channel, not from anything the card remembered.
-  it("a fresh card element reads the tool from the editor, not from itself", async () => {
-    let currentTool = "resize";
-    const editor: EditorChannel = {
-      patchPosition: () => {},
-      patchSize: () => {},
-      patchAnchor: () => {},
-      select: () => {},
-      selectedIndex: () => undefined,
-      tool: () => currentTool as "resize" | "distort",
-      setTool: (t) => {
-        currentTool = t;
-        notifyEditors();
-      },
-    };
-    releaseEditor = registerEditor(editor);
-
-    const first = await mountCard(CONFIG_3);
-    first.preview = true;
-    notifyEditors();
-    await first.updateComplete;
-    expect((first as unknown as { tool: string }).tool).toBe("resize");
-
-    editor.setTool("distort");
-    await first.updateComplete;
-    expect((first as unknown as { tool: string }).tool).toBe("distort");
-
-    // Destroy the first card — modelling what Home Assistant does on commit.
-    first.remove();
-
-    // Mount a fresh card against the same editor (tool is still "distort").
-    const second = await mountCard(CONFIG_3);
-    second.preview = true;
-    notifyEditors();
-    await second.updateComplete;
-    expect((second as unknown as { tool: string }).tool).toBe("distort");
   });
 });
 
@@ -249,7 +204,7 @@ describe("DOM naming", () => {
       type: CARD_TYPE,
       image: "/bg.png",
       items: [
-        { type: "element", config: { type: "image", image: "/a.png", size: 30 } },
+        { type: "element", config: { type: "image", image: "/a.png", width: 30 } },
         { type: "element", config: { type: "state-icon", entity: "light.a" } },
       ],
     });
@@ -309,12 +264,10 @@ describe("visibility probes", () => {
 
   const EDITOR_STUB: EditorChannel = {
     patchPosition: () => {},
-    patchSize: () => {},
+    patchBox: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
-    tool: () => "resize",
-    setTool: () => {},
   };
 
   it("creates one probe, for the conditional item only", async () => {
@@ -432,12 +385,10 @@ describe("the condition marker", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchSize: () => {},
+      patchBox: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
     });
     await flush();
   };
@@ -525,12 +476,10 @@ describe("editing flag on element rebuild", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchSize: () => {},
+      patchBox: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
     });
     await flush();
 
@@ -682,12 +631,10 @@ describe("hui-error-badge display in editing mode", () => {
       card.preview = true;
       releaseEditor = registerEditor({
         patchPosition: () => {},
-        patchSize: () => {},
+        patchBox: () => {},
         patchAnchor: () => {},
         select: () => {},
         selectedIndex: () => undefined,
-        tool: () => "resize",
-        setTool: () => {},
       });
     }
     document.body.append(card);
@@ -1219,12 +1166,10 @@ describe("the toolbar", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchSize: () => {},
+      patchBox: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
     });
     await flush();
   };
@@ -1238,6 +1183,46 @@ describe("the toolbar", () => {
     const card = await mountCard({ type: CARD_TYPE, items: [] });
     await edit(card);
     expect(card.renderRoot.querySelector(TOOLBAR_TAG)).not.toBeNull();
+  });
+
+  it("keep-ratio-restore omits the height key, never sets it to undefined", async () => {
+    const card = await mountCard({
+      type: CARD_TYPE,
+      image: "/bg.png",
+      items: [
+        {
+          type: "element",
+          position: { top: 50, left: 50 },
+          config: { type: "image", image: "/a.png", width: 40, height: 25 },
+        },
+      ],
+    });
+    let recorded: { index: number; box: Record<string, unknown> } | undefined;
+    releaseEditor = registerEditor({
+      patchPosition: () => {},
+      patchBox: (index, box) => {
+        recorded = { index, box: box as unknown as Record<string, unknown> };
+      },
+      patchAnchor: () => {},
+      select: () => {},
+      selectedIndex: () => undefined,
+    });
+    card.preview = true;
+    await flush();
+    const toolbar = card.renderRoot.querySelector(TOOLBAR_TAG) as HTMLElement;
+    toolbar.dispatchEvent(
+      new CustomEvent("keep-ratio-restore", {
+        detail: { index: 0 },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(recorded).toBeDefined();
+    if (recorded === undefined) return; // narrow so the assertions below need no !
+    expect(recorded.index).toBe(0);
+    // The key must be absent — `"height" in box` is the predicate every reader
+    // uses. `{ height: undefined }` would pass the value check and break the mode.
+    expect("height" in recorded.box).toBe(false);
   });
 });
 
@@ -1279,12 +1264,10 @@ describe("the header", () => {
 describe("the preview reserves the height of the one it replaces", () => {
   const editorChannel = (): EditorChannel => ({
     patchPosition: () => {},
-    patchSize: () => {},
+    patchBox: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
-    tool: () => "resize",
-    setTool: () => {},
   });
 
   it("pins the outgoing height on its successor, then lets go", async () => {
@@ -1400,7 +1383,7 @@ describe("image items", () => {
         {
           type: "element",
           position: { top: 50, left: 50 },
-          config: { type: "image", image: "/a.png", size: 40 },
+          config: { type: "image", image: "/a.png", width: 40 },
         },
       ],
     });
@@ -1408,6 +1391,50 @@ describe("image items", () => {
     expect(wrapper.style.width).toBe("40%");
     expect(wrapper.style.height).toBe("");
     expect(wrapper.style.maxHeight).toBe("100%");
+  });
+
+  it("an explicit height is written and releases the clamp", async () => {
+    const card = await mountCard({
+      type: CARD_TYPE,
+      image: "/bg.png",
+      items: [
+        {
+          type: "element",
+          position: { top: 50, left: 50 },
+          config: { type: "image", image: "/a.png", width: 40, height: 25 },
+        },
+      ],
+    });
+    const wrapper = card.renderRoot.querySelector(".item.element") as HTMLElement;
+    expect(wrapper.style.width).toBe("40%");
+    expect(wrapper.style.height).toBe("25%");
+    expect(wrapper.style.maxHeight).toBe("");
+  });
+
+  it("drops the gesture's fit mode once a config lands", async () => {
+    const config = (height?: number) => ({
+      type: CARD_TYPE,
+      image: "/bg.png",
+      items: [
+        {
+          type: "element",
+          position: { top: 50, left: 50 },
+          config: { type: "image", image: "/a.png", width: 40, ...(height ? { height } : {}) },
+        },
+      ],
+    });
+    const card = await mountCard(config(25));
+    const image = card.renderRoot.querySelector(".item.element")?.firstElementChild as
+      | (HTMLElement & { stretch?: boolean })
+      | undefined;
+    if (!image) throw new Error("no image element");
+    image.stretch = true;
+    // Left in place, it would keep stretching an image whose height the form
+    // has just removed.
+    card.setConfig(config());
+    await flush();
+    expect(image.isConnected).toBe(true);
+    expect(image.stretch).toBeUndefined();
   });
 
   it("a live camera is drawn in keep-ratio, whatever height the config carries", async () => {
@@ -1427,7 +1454,7 @@ describe("image items", () => {
             type: "image",
             camera_image: "camera.hall",
             camera_view: "live",
-            size: 40,
+            width: 40,
             height: 20,
           },
         },
@@ -1501,7 +1528,7 @@ describe("resize handles", () => {
       {
         type: "element",
         position: { top: "10%", left: "10%" },
-        config: { type: "image", size: 20, image: "/a.png" },
+        config: { type: "image", width: 20, image: "/a.png" },
       },
       {
         type: "element",
@@ -1520,7 +1547,7 @@ describe("resize handles", () => {
     let selected: number | undefined = 0;
     releaseEditor = registerEditor({
       patchPosition: () => undefined,
-      patchSize: (index, box) => boxes.push({ index, box }),
+      patchBox: (index, box) => boxes.push({ index, box }),
       patchAnchor: () => undefined,
       select: (index) => {
         selected = index;
@@ -1528,8 +1555,6 @@ describe("resize handles", () => {
         notifyEditors();
       },
       selectedIndex: () => selected,
-      tool: () => "resize",
-      setTool: () => {},
     });
     (card as unknown as { preview: boolean }).preview = true;
     notifyEditors();
@@ -1538,12 +1563,12 @@ describe("resize handles", () => {
     return { card, boxes, selections };
   };
 
-  it("builds four corner handles on the image and none on the icon", async () => {
+  it("builds eight handles on the image and none on the icon", async () => {
     const { card } = await editing();
     const [image, icon] = wrappers(card);
     const layer = root(card).querySelector(".handles") as HTMLElement;
     // Handles are now mounted in the shared layer, not inside the wrapper.
-    expect(layer.querySelectorAll(".handle")).toHaveLength(4);
+    expect(layer.querySelectorAll(".handle")).toHaveLength(8);
     // The wrapper itself carries no handles — they live in the layer.
     expect(image?.querySelectorAll(".handle")).toHaveLength(0);
     // The icon (index 1) is not resizable; switching selection would clear the layer.
@@ -1570,15 +1595,23 @@ describe("resize handles", () => {
     const grips = [...layer.querySelectorAll(".handle")].map(
       (h) => (h as HTMLElement).dataset.grip,
     );
-    expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
+    expect(grips).toEqual([
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+      "top",
+      "right",
+      "bottom",
+      "left",
+    ]);
   });
 
   it("shows them only on the selected item: mounted by JS, not CSS display-toggle", async () => {
     // Old strategy: .handle { display:none } toggled to display:block via
     // .editing .item.selected > .handle. Current strategy: the tool mounts
-    // handles into the selected wrapper only — so the CSS neither hides nor
-    // shows them, and position:absolute keeps mounting one from shifting any
-    // wrapper's box.
+    // handles into the .handles layer, for the selected item only — so the CSS
+    // neither hides nor shows them.
     const rules = cssRules(PictureStudioCard.styles);
     expect(rules.get(".handles .handle")).toMatch("position: absolute");
     expect(rules.get(".editing .item.selected > .handle")).toBeUndefined();
@@ -1609,7 +1642,7 @@ describe("resize handles", () => {
           type: "element",
           position: { top: "10%", left: "10%" },
           visibility: [{ condition: "state", entity: "light.a", state: "on" }],
-          config: { type: "image", size: 20, image: "/a.png" },
+          config: { type: "image", width: 20, image: "/a.png" },
         },
       ],
     });
@@ -1742,16 +1775,10 @@ describe("resize handles", () => {
     expect(wrapper.style.height).toBe(heightAfterGestureStart);
   });
 
-  it("redraws the active tool while a different item is dragged", async () => {
+  it("redraws the handles while a different item is dragged", async () => {
     const { card } = await editing();
     let renders = 0;
-    const tools = (
-      card as unknown as {
-        _tools: Record<string, { render(t: unknown): void }>;
-      }
-    )._tools;
-    const resizeTool = tools.resize;
-    if (!resizeTool) throw new Error("resize tool not found");
+    const resizeTool = (card as unknown as { _resize: { render(t: unknown): void } })._resize;
     const real = resizeTool.render.bind(resizeTool);
     resizeTool.render = (t: unknown) => {
       renders += 1;
@@ -1796,27 +1823,6 @@ describe("resize handles", () => {
         bubbles: true,
       }),
     );
-  });
-
-  it("empties the layer and redraws in one task when the tool changes", async () => {
-    const { card } = await editing();
-    const layer = root(card).querySelector(".handles") as HTMLElement;
-    expect(layer.childElementCount).toBeGreaterThan(0);
-
-    // Neutralise the outgoing tool's own cleanup so the card's explicit
-    // emptying is the only thing that can satisfy the assertions below.
-    // Without this, detach() → unmount() would clear the layer regardless
-    // of whether the card does its part, and the test could not go red.
-    const tools = (card as unknown as { _tools: Record<string, { detach(): void }> })._tools;
-    if (!tools.resize) throw new Error("resize tool not found");
-    tools.resize.detach = () => {};
-
-    // The editor is the authority on the active tool; the card mirrors it.
-    (card as unknown as { tool: string }).tool = "distort";
-    await card.updateComplete;
-
-    expect(layer.childElementCount).toBe(0);
-    expect(layer.style.getPropertyValue("--item-w")).toBe("");
   });
 });
 

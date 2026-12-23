@@ -44,21 +44,21 @@
 		"**/node_modules": true
 	},
 	"workbench.colorCustomizations": {
-		"commandCenter.border": "#e7e7e799",
-		"commandCenter.foreground": "#e7e7e7",
-		"sash.hoverBorder": "#1f6fd0",
-		"statusBar.background": "#1857a4",
-		"statusBar.debuggingBackground": "#1857a4",
-		"statusBar.debuggingForeground": "#e7e7e7",
-		"statusBar.foreground": "#e7e7e7",
-		"statusBar.inactiveBackground": "#1857a4",
-		"statusBarItem.hoverBackground": "#1f6fd0",
-		"statusBarItem.remoteBackground": "#530c2c",
-		"statusBarItem.remoteForeground": "#e7e7e7",
-		"titleBar.activeBackground": "#1857a4",
-		"titleBar.activeForeground": "#e7e7e7",
-		"titleBar.inactiveBackground": "#1857a499",
-		"titleBar.inactiveForeground": "#e7e7e799"
+		"commandCenter.border": "#15202b99",
+		"commandCenter.foreground": "#15202b",
+		"sash.hoverBorder": "#fbed80",
+		"statusBar.background": "#f9e64f",
+		"statusBar.debuggingBackground": "#f9e64f",
+		"statusBar.debuggingForeground": "#15202b",
+		"statusBar.foreground": "#15202b",
+		"statusBar.inactiveBackground": "#f9e64f",
+		"statusBarItem.hoverBackground": "#f7df1e",
+		"statusBarItem.remoteBackground": "#059a89",
+		"statusBarItem.remoteForeground": "#15202b",
+		"titleBar.activeBackground": "#f9e64f",
+		"titleBar.activeForeground": "#15202b",
+		"titleBar.inactiveBackground": "#f9e64f99",
+		"titleBar.inactiveForeground": "#15202b99"
 	},
-	"peacock.remoteColor": "#1857a4"
+	"peacock.remoteColor": "#f9e64f"
 }

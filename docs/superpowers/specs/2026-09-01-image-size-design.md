@@ -1,6 +1,24 @@
 # Image size — design
 
-`1.6.0-beta.2`, on the `next` line. **Shipped.**
+`1.6.0-beta.2`, on the `next` line. **Sections 1, 4, 5 and 6 were reverted on
+2026-12-23, before any release carried them.** Sections 2 and 3 stand, except
+that the handles have since moved to a layer of their own
+(`2026-09-02-handles-layer-design.md`).
+
+**Why.** Section 1.1 gave up the free ratio because a stretched picture is a
+quadrilateral, and a tool that draws one was to follow. That tool was abandoned,
+which left `beta.2` taking a possibility away from `beta.1` testers and giving
+nothing back.
+
+**What holds instead** is what `1.6.0-beta.1` shipped: `width`, and an optional
+`height` whose absence *is* keep-ratio; eight handles, corners locked unless
+**SHIFT**, edges free, **ALT** around the anchor, corners alone on a live camera;
+the *Keep proportions* checkbox; *Restore proportions* in the toolbar.
+
+**Approaches considered.** (a) Bring `width` / `height` back — chosen: `beta.1`
+configs keep working, and the code and its tests already existed. (b) Keep `size`
+and add a `ratio` key — refused: a simpler slider, but it still breaks every
+`beta.1` image and rewrites logic that was already proven.
 
 An image element's stored geometry falls to a single number, and the card's DOM
 and styles are tidied around it.

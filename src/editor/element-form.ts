@@ -68,7 +68,9 @@ export const elementFormLabel = (
   if (name === "chrome_pill") return localizeOwn(hass, "chrome_pill");
   if (name === "chrome_padding") return localizeOwn(hass, "chrome_padding");
   if (name === "chrome_theme") return themeModeTitle(localize);
-  if (name === "size") return localizeOwn(hass, "size");
+  if (name === "width") return localizeOwn(hass, "width");
+  if (name === "height") return localizeOwn(hass, "height");
+  if (name === "keep_ratio") return localizeOwn(hass, "keep_ratio");
   // Two fields whose ui.panel.lovelace.editor.card.generic.<name> key does not
   // exist, so the fallthrough put the raw key on screen. Home Assistant has both
   // under the entity badge, which is the editor this form mirrors.
@@ -91,6 +93,7 @@ export const elementFormHelper = (
   // ha-form-boolean renders the helper as the checkbox's own hint, permanently
   // visible — which is what a tooltip icon could not be on a phone.
   if (name === "halo_enabled") return localizeOwn(hass, "halo_enabled_helper");
+  if (name === "keep_ratio") return localizeOwn(hass, "keep_ratio_helper");
   return undefined;
 };
 
@@ -100,12 +103,27 @@ export class PictureStudioElementForm extends LitElement {
     element: { attribute: false },
     anchor: { attribute: false },
     visibility: { attribute: false },
+    measureImageHeight: { attribute: false },
   };
 
   declare hass?: HomeAssistant;
   declare element?: ElementConfig;
   declare anchor?: Anchor;
   declare visibility?: VisibilityCondition[];
+  /**
+   * Asks the card preview how tall the item is drawn, right now.
+   *
+   * A **function**, deliberately, where this was once a number. A value has to
+   * be captured at some moment, and the moment available was the editor's
+   * render — which is not the moment it is used. Home Assistant's number field
+   * emits on every keystroke, so typing `40` into the width commits `4` first:
+   * the card laid out at 4%, the editor measured 4, and clearing keep-ratio
+   * minutes later still wrote that 4. Every symptom was the first digit typed.
+   *
+   * A function cannot go stale. It answers when it is asked, which is at the
+   * dispatch below — after the width has settled and the card has laid out.
+   */
+  declare measureImageHeight?: () => number | undefined;
 
   /** Merge `ev.detail.value` onto the complete flat record and dispatch. */
   private _valueChanged = (ev: CustomEvent<{ value: Record<string, unknown> }>): void => {
@@ -182,7 +200,14 @@ export class PictureStudioElementForm extends LitElement {
         this.dispatchEvent(
           new CustomEvent("element-changed", {
             detail: {
-              element: imageForm.fromFormData(element, data),
+              // Measured HERE, at the dispatch, and nowhere earlier. See the
+              // comment on `measureImageHeight` for what capturing it sooner
+              // cost. The key is injected rather than passed as an argument so
+              // `fromFormData` stays a pure function of its data.
+              element: imageForm.fromFormData(element, {
+                ...data,
+                __measuredHeight: this.measureImageHeight?.(),
+              }),
             },
             bubbles: true,
             composed: true,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, rstest } from "@rstest/core";
-import { registerCard, subscribeEditors } from "../../../broker";
+import { registerCard } from "../../../broker";
 import {
   CARD_TYPE,
   EDITOR_TAG,
@@ -119,6 +119,8 @@ describe("a position commit must not move the view", () => {
     const channel = {
       reanchor: () => undefined,
       viewportTop: () => (present ? previewTop - top : undefined),
+      measureImageHeight: () => undefined,
+      refit: () => undefined,
     };
     let release = registerCard(channel);
 
@@ -603,51 +605,6 @@ const mountEditor = async (config: unknown): Promise<PictureStudioEditor> => {
   await el.updateComplete;
   return el;
 };
-
-describe("the active tool", () => {
-  it("round-trips through setTool / tool()", async () => {
-    const editor = await mountEditor(CONFIG);
-    editor.select(0, "list");
-    expect(editor.tool()).toBe("resize");
-    editor.setTool("distort");
-    expect(editor.tool()).toBe("distort");
-  });
-
-  it("resets to resize when the selection moves to a different index", async () => {
-    const editor = await mountEditor(CONFIG);
-    editor.select(0, "list");
-    editor.setTool("distort");
-    editor.select(1, "list");
-    expect(editor.tool()).toBe("resize");
-  });
-
-  it("notifies broker subscribers when the tool changes", async () => {
-    // The card learns about tool changes only through the broker subscription —
-    // setTool() must call notifyEditors(), not just requestUpdate().
-    const editor = await mountEditor(CONFIG);
-    editor.select(0, "list");
-    let notified = 0;
-    const unsubscribe = subscribeEditors(() => {
-      notified++;
-    });
-    const baseline = notified; // subscribeEditors fires once on subscribe
-    editor.setTool("distort");
-    expect(notified).toBe(baseline + 1);
-    unsubscribe();
-  });
-
-  it("does not reset when select() is called with the already-selected index", async () => {
-    // drag-layer calls onSelect(hit.index) at the end of every gesture,
-    // including one that merely moved the already-selected item. The reset
-    // must sit after the early-return guard, or every drag silently clears
-    // the active tool.
-    const editor = await mountEditor(CONFIG);
-    editor.select(0, "list");
-    editor.setTool("distort");
-    editor.select(0, "picture");
-    expect(editor.tool()).toBe("distort");
-  });
-});
 
 describe("the five sections", () => {
   it("renders them in order, Background open", async () => {
@@ -1360,9 +1317,9 @@ describe("which container moves, and on which trigger", () => {
   });
 });
 
-describe("patchSize", () => {
+describe("patchBox", () => {
   const imageConfig = (
-    box: Record<string, unknown> = { size: 20 },
+    box: Record<string, unknown> = { width: 20 },
     extra: Record<string, unknown> = {},
   ) =>
     ({
@@ -1392,32 +1349,41 @@ describe("patchSize", () => {
 
   const firstItem = (config: PictureStudioConfig) => config.items[0] as ElementItem;
 
-  it("writes the size into the item's own config", async () => {
+  it("writes the width into the item's own config", async () => {
     const h = await mountImage();
-    h.el.patchSize(0, 42);
-    expect(firstItem(h.last()).config).toMatchObject({ size: 42 });
+    h.el.patchBox(0, { width: 42 });
+    expect(firstItem(h.last()).config).toMatchObject({ width: 42 });
   });
 
-  it("normalisation drops any raw height: proportions are always natural", async () => {
-    const h = await mountImage(imageConfig({ size: 20, height: 30 }));
-    h.el.patchSize(0, 42);
+  it("omits height rather than setting it to undefined, so keep-ratio survives", async () => {
+    // `"height" in config` is the predicate normalizeImageBox, effectiveBox and
+    // the form all read. A key present with an undefined value reads as a
+    // height that is there and is not a number.
+    const h = await mountImage();
+    h.el.patchBox(0, { width: 42 });
     expect("height" in firstItem(h.last()).config).toBe(false);
   });
 
-  it("writes size and position in a single commit", async () => {
+  it("removes a height that was there when the new box has none", async () => {
+    const h = await mountImage(imageConfig({ width: 20, height: 30 }));
+    h.el.patchBox(0, { width: 42 });
+    expect("height" in firstItem(h.last()).config).toBe(false);
+  });
+
+  it("writes box and position in a single commit", async () => {
     const h = await mountImage();
     const before = h.emitted.length;
-    h.el.patchSize(0, 42, { left: 10, top: 20 });
+    h.el.patchBox(0, { width: 42, height: 21 }, { left: 10, top: 20 });
     expect(h.emitted.length - before).toBe(1);
-    expect(firstItem(h.last()).config).toMatchObject({ size: 42 });
+    expect(firstItem(h.last()).config).toMatchObject({ width: 42, height: 21 });
     // _reemit passes the config through storedConfig, which serialises Position
     // numbers to StoredPosition strings — "10%" not 10.
     expect(firstItem(h.last()).position).toEqual({ left: "10%", top: "20%" });
   });
 
-  it("leaves the position alone when the gesture did not move the item", async () => {
+  it("leaves the position alone when the gesture did not move the box", async () => {
     const h = await mountImage();
-    h.el.patchSize(0, 42);
+    h.el.patchBox(0, { width: 42 });
     // _reemit passes the config through storedConfig, which serialises Position
     // numbers to StoredPosition strings — "10%" not 10.
     expect(firstItem(h.last()).position).toEqual({ left: "10%", top: "10%" });
@@ -1425,9 +1391,9 @@ describe("patchSize", () => {
 
   it("leaves every other key of the config untouched", async () => {
     const h = await mountImage(
-      imageConfig({ size: 20 }, { image: "/a.png", tap_action: { action: "none" } }),
+      imageConfig({ width: 20 }, { image: "/a.png", tap_action: { action: "none" } }),
     );
-    h.el.patchSize(0, 42);
+    h.el.patchBox(0, { width: 42 });
     expect(firstItem(h.last()).config).toMatchObject({
       image: "/a.png",
       tap_action: { action: "none" },
@@ -1444,7 +1410,136 @@ describe("patchSize", () => {
       items: [{ type: "element", position: { top: "0%", left: "0%" }, config: { type: "nope" } }],
     } as unknown as PictureStudioConfig);
     const before = h.emitted.length;
-    h.el.patchSize(0, 42);
+    h.el.patchBox(0, { width: 42 });
     expect(h.emitted.length).toBe(before);
+  });
+});
+
+describe("an edit that resizes the item without asking", () => {
+  /**
+   * One camera image item, stretched and centred — the case where the shift is
+   * most visible, and the one the user reported.
+   */
+  const CAMERA_CONFIG = {
+    type: "custom:picture-studio",
+    image: "/local/plan.png",
+    items: [
+      {
+        type: "element",
+        anchor: "center",
+        position: { top: 50, left: 50 },
+        config: {
+          type: "image",
+          camera_image: "camera.front",
+          camera_view: "live",
+          width: 40,
+          height: 40,
+        },
+      },
+    ],
+  };
+
+  /** Opens the element form on item 0 and returns what the editor commits. */
+  const openForm = async (refit: (index: number, box: unknown) => unknown) => {
+    const el = document.createElement(EDITOR_TAG) as PictureStudioEditor;
+    el.setConfig(CAMERA_CONFIG as never);
+    el.hass = { localize: () => "", states: {} } as never;
+    document.body.append(el);
+    await el.updateComplete;
+    el.select(0, "list");
+    await el.updateComplete;
+
+    const commits: unknown[] = [];
+    el.addEventListener("config-changed", (ev) => {
+      commits.push((ev as CustomEvent).detail.config);
+    });
+    const asked: unknown[] = [];
+    const release = registerCard({
+      reanchor: () => undefined,
+      viewportTop: () => undefined,
+      measureImageHeight: () => undefined,
+      refit: (index: number, box: unknown) => {
+        asked.push({ index, box });
+        return refit(index, box);
+      },
+    } as never);
+
+    const form = el.renderRoot.querySelector("picture-studio-element-form");
+    if (!form) throw new Error("the element form did not render");
+    const change = (config: unknown) => {
+      form.dispatchEvent(
+        new CustomEvent("element-changed", {
+          detail: { element: config },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    };
+    return { el, commits, asked, change, cleanup: () => release() };
+  };
+
+  const itemOf = (config: unknown) =>
+    (config as { items: { position: unknown; config: unknown }[] }).items[0];
+
+  it("asks the card where the item goes and commits it with the config", async () => {
+    const h = await openForm(() => ({ left: 61.2, top: 33.4 }));
+    h.change({
+      type: "image",
+      camera_image: "camera.front",
+      camera_view: "auto",
+      width: 40,
+      height: 40,
+    });
+
+    // `effectiveBox` returns the config itself when the ratio is not forced, so
+    // the box carries the other keys too — what matters is the geometry it
+    // names, which is the height the item gets back on leaving Live.
+    expect(h.asked).toHaveLength(1);
+    expect(h.asked[0]).toMatchObject({ index: 0, box: { width: 40, height: 40 } });
+    // The committed shape is the stored one — percent strings, anchor inside —
+    // because that is what lands in the user's YAML.
+    expect(itemOf(h.commits[0])?.position).toEqual({
+      top: "33.4%",
+      left: "61.2%",
+      anchor: "center",
+    });
+    h.cleanup();
+  });
+
+  it("keeps the coordinates it has when the card cannot measure", async () => {
+    // Undefined is not a failure: Home Assistant destroys the card element on
+    // every config change, and during that gap there is no preview at all.
+    const h = await openForm(() => undefined);
+    h.change({
+      type: "image",
+      camera_image: "camera.front",
+      camera_view: "auto",
+      width: 40,
+      height: 40,
+    });
+
+    // Asserted as well as the position: without it the test would pass against
+    // an implementation that never asks at all, which is the state this fix
+    // replaces. "We measured and could not act" is the path under test.
+    expect(h.asked).toHaveLength(1);
+    expect(itemOf(h.commits[0])?.position).toEqual({ top: "50%", left: "50%", anchor: "center" });
+    h.cleanup();
+  });
+
+  it("does not ask when the user typed a width", async () => {
+    // Typing a size grows the box around the anchor, which is the keyboard's
+    // only equivalent of ALT on a corner handle.
+    const h = await openForm(() => ({ left: 61.2, top: 33.4 }));
+    h.change({
+      type: "image",
+      camera_image: "camera.front",
+      camera_view: "live",
+      width: 60,
+      height: 40,
+    });
+
+    expect(h.asked).toEqual([]);
+    expect(itemOf(h.commits[0])?.position).toEqual({ top: "50%", left: "50%", anchor: "center" });
+    h.cleanup();
   });
 });

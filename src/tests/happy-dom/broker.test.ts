@@ -8,22 +8,20 @@ import {
   registerEditor,
   subscribeEditors,
 } from "../../broker";
-import { DEFAULT_TOOL } from "../../card/tools/tool";
-import type { Position } from "../../position";
 
 const channel = (): EditorChannel => ({
   patchPosition: () => undefined,
-  patchSize: () => undefined,
+  patchBox: () => undefined,
   patchAnchor: () => undefined,
   select: () => undefined,
   selectedIndex: () => undefined,
-  tool: () => DEFAULT_TOOL,
-  setTool: () => undefined,
 });
 
 const card = () => ({
   reanchor: () => undefined,
   viewportTop: () => undefined,
+  measureImageHeight: () => undefined,
+  refit: () => undefined,
 });
 
 describe("broker", () => {
@@ -165,18 +163,5 @@ describe("notifyEditors", () => {
     off();
     notifyEditors();
     expect(calls).toBe(baseline + 1);
-  });
-});
-
-describe("patchSize", () => {
-  it("carries a size and a position in one write", () => {
-    const calls: Array<[number, number, Position | undefined]> = [];
-    const release = registerEditor({
-      ...channel(),
-      patchSize: (index, size, position) => calls.push([index, size, position]),
-    });
-    activeEditor()?.patchSize(2, 35, { top: 10, left: 20 });
-    expect(calls).toEqual([[2, 35, { top: 10, left: 20 }]]);
-    release();
   });
 });

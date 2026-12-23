@@ -1,6 +1,12 @@
 # Handles layer — design
 
-On the `next` line, in a pre-release not yet opened. **Not built.**
+On the `next` line. **Built, merged 2026-09-03.**
+
+**Amended 2026-12-23.** There is one tool left, resize: everything below about
+switching tools is history, `patchSize` is `patchBox`, and an image that is not a
+live camera has eight handles. Two redraws were missing and are in: a gesture
+that commits nothing puts the item back and says so, and the `ResizeObserver`
+watches the selected item as well as `.root`.
 
 The selection chrome leaves the item wrapper and moves into one drawing surface
 of its own, which the active tool fills. What the tool does not draw, the

@@ -34,6 +34,16 @@ const imageItem = {
 
 const badgeItem = { type: "badge", anchor: "auto", position: { x: 50, y: 50 }, config: {} };
 
+const stretched = {
+  ...imageItem,
+  config: { type: "image", width: 20, height: 15 },
+};
+
+const liveCamera = {
+  ...imageItem,
+  config: { type: "image", width: 20, height: 15, camera_image: "camera.x", camera_view: "live" },
+};
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -46,14 +56,13 @@ describe("the toolbar", () => {
     expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it("draws no separator for an item that has no tools", async () => {
-    const el = await mount(badgeItem, 0);
-    expect(el.renderRoot.querySelector(".sep")).toBeNull();
-  });
-
-  it("draws the separator for an image", async () => {
-    const el = await mount(imageItem, 0);
-    expect(el.renderRoot.querySelector(".sep")).not.toBeNull();
+  it("offers the proportions to an image and to nothing else", async () => {
+    const parts = async (item: unknown): Promise<string[]> =>
+      [...((await mount(item, 0)).renderRoot.querySelector(".bar")?.children ?? [])].map(
+        (part) => part.className,
+      );
+    expect(await parts(badgeItem)).toEqual(["anchor-group"]);
+    expect(await parts(imageItem)).toEqual(["anchor-group", "sep", "keep-ratio"]);
   });
 
   it("emits auto when the wand is pressed", async () => {
@@ -137,32 +146,38 @@ describe("the toolbar", () => {
     expect((el.renderRoot.querySelector("dialog") as HTMLDialogElement).open).toBe(false);
   });
 
-  it("no longer offers a proportions action", async () => {
-    const el = await mount(imageItem, 0);
-    expect(el.renderRoot.querySelector("button.keep-ratio")).toBeNull();
-  });
-
-  it("shows both tools for an image, with resize active by default", async () => {
-    const el = await mount(imageItem, 0);
-    expect(el.renderRoot.querySelectorAll(".tools button.tool")).toHaveLength(2);
+  it("offers the restore button only when a height is stored", async () => {
     expect(
-      (el.renderRoot.querySelector("button.tool.resize") as HTMLElement).classList.contains("on"),
+      (
+        (await mount(imageItem, 0)).renderRoot.querySelector(
+          "button.keep-ratio",
+        ) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
+    expect(
+      (
+        (await mount(stretched, 0)).renderRoot.querySelector(
+          "button.keep-ratio",
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
   });
 
-  it("emits the tool the user pressed", async () => {
-    const el = await mount(imageItem, 0);
-    let seen: string | undefined;
-    el.addEventListener("tool-changed", (ev) => {
-      seen = (ev as CustomEvent<{ tool: string }>).detail.tool;
+  it("does not offer it when a live camera forces the ratio", async () => {
+    const el = await mount(liveCamera, 0);
+    expect((el.renderRoot.querySelector("button.keep-ratio") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it("emits the restore request with the item's index", async () => {
+    const el = await mount(stretched, 3);
+    let seen: number | undefined;
+    el.addEventListener("keep-ratio-restore", (ev) => {
+      seen = (ev as CustomEvent<{ index: number }>).detail.index;
     });
-    (el.renderRoot.querySelector("button.tool.distort") as HTMLButtonElement).click();
-    expect(seen).toBe("distort");
-  });
-
-  it("shows no tool picker for an item with no corners", async () => {
-    const el = await mount(badgeItem, 0);
-    expect(el.renderRoot.querySelectorAll(".tools button.tool")).toHaveLength(0);
+    (el.renderRoot.querySelector("button.keep-ratio") as HTMLButtonElement).click();
+    expect(seen).toBe(3);
   });
 
   /**

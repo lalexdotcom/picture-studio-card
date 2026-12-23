@@ -74,6 +74,12 @@ interface DragOptions {
    */
   onMove?(index: number, position: Position): void;
   /**
+   * The gesture committed nothing and the item is back where it started: a
+   * cancel, or a click that jittered. `onMove` followed it out, so whoever drew
+   * something around it has to follow it home — no config change will say so.
+   */
+  onRestore?(): void;
+  /**
    * Raised when the pointer is released, and never before: with an index when
    * the press had landed on a badge, so dropping one selects it as surely as
    * clicking it, and with undefined when it had landed on the image, which
@@ -300,6 +306,7 @@ export const createDragController = (options: DragOptions) => {
       hit.element.style.left = originStyle.left;
       hit.element.style.top = originStyle.top;
       hit.element.style.transform = originStyle.transform;
+      options.onRestore?.();
     } else {
       const anchor = options.getAnchor(hit.index);
       const position: Position = {

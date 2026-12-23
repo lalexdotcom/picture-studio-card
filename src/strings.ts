@@ -51,13 +51,19 @@ const STRINGS = {
     section_image: "Image",
     section_filters: "Filters",
     section_entity: "Entity",
-    size: "Size",
+    width: "Width",
+    height: "Height",
+    keep_ratio: "Keep the image's proportions",
+    keep_ratio_forced: "Forced: a live camera keeps its own proportions.",
+    live_camera_ratio:
+      "A live camera keeps its own proportions. The height stays saved and applies again when the view is Auto.",
+    keep_ratio_helper:
+      "The height follows the picture. Clear it to set both dimensions and stretch the image.",
     picture_entity: "Image or camera entity",
     items_error: "Some items are unreadable",
     items_warning: "Some items need attention",
     aspect_ratio_hint: "16:9, 16x9, 1.78 or 56.25% — decimals use a point.",
-    tool_resize: "Resize",
-    tool_distort: "Distort",
+    keep_ratio_restore: "Restore the image's proportions",
   },
   fr: {
     items: "Items",
@@ -102,13 +108,19 @@ const STRINGS = {
     section_image: "Image",
     section_filters: "Filtres",
     section_entity: "Entité",
-    size: "Taille",
+    width: "Largeur",
+    height: "Hauteur",
+    keep_ratio: "Conserver les proportions de l'image",
+    keep_ratio_forced: "Imposé : une caméra en direct conserve ses proportions.",
+    live_camera_ratio:
+      "Une caméra en direct conserve ses propres proportions. La hauteur reste enregistrée et s'applique à nouveau en vue Auto.",
+    keep_ratio_helper:
+      "La hauteur suit l'image. Décochez pour fixer les deux dimensions et étirer l'image.",
     picture_entity: "Entité image ou caméra",
     items_error: "Des items sont illisibles",
     items_warning: "Des items demandent attention",
     aspect_ratio_hint: "16:9, 16x9, 1.78 ou 56.25% — les décimales s'écrivent avec un point.",
-    tool_resize: "Redimensionner",
-    tool_distort: "Distordre",
+    keep_ratio_restore: "Rétablir les proportions de l'image",
   },
 } as const;
 

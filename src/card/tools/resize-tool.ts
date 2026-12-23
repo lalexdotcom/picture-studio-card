@@ -1,12 +1,49 @@
+import { ratioIsForced } from "../../image-box";
 import type { Grip } from "../../resize-box";
 import { createResizeController, type ResizeHit, type ResizeOptions } from "../resize-layer";
-import type { Tool, ToolTarget } from "./tool";
+
+export interface ToolTarget {
+  element: HTMLElement;
+  index: number;
+}
+
+/** What the card holds: a gesture that owns its handles, its hit test and its controller. */
+export interface ResizeTool {
+  /**
+   * Reconciles handles with the current selection and positions them on the
+   * item's current box. Mounting is skipped during a live gesture to avoid DOM
+   * churn under a captured pointer; positioning always happens so handles track
+   * the item in real time.
+   */
+  render(target: ToolTarget | undefined): void;
+  /**
+   * `root` is where the tool listens; `layer` is where it draws. Two nodes and
+   * not one: the pointer must be caught over the whole picture, while the
+   * drawing belongs to a surface that holds nothing else.
+   */
+  attach(root: HTMLElement, layer: HTMLElement): void;
+  detach(): void;
+  /** Single owner of the hit test for its own handles. */
+  hit(target: EventTarget | null): ResizeHit | undefined;
+  /**
+   * The index of the item under the live gesture, or undefined when idle. Both
+   * the drag and the card ask on every event, to leave its live pixels alone.
+   */
+  gestureIndex(): number | undefined;
+}
 
 /** The four corners, in DOM order. */
 const CORNER_GRIPS: Grip[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
-// An image always keeps its natural proportions, so a handle that changes one
-// axis alone has nothing to express. Corners only.
+/**
+ * The four edge midpoints, which resize one axis freely.
+ *
+ * Absent under a forced ratio: SHIFT is already inert there, so a side handle
+ * would be a control that cannot act — a claim the item does not honour, and
+ * a picture has nowhere to put the explanation the form's disabled checkbox
+ * gets to carry.
+ */
+const SIDE_GRIPS: Grip[] = ["top", "right", "bottom", "left"];
 
 /**
  * `getHandle` is NOT part of what the card hands over: the tool owns the hit
@@ -20,7 +57,7 @@ export type ResizeToolOptions = Omit<ResizeOptions, "getHandle"> & {
 };
 
 /**
- * The corner-resize tool: it owns its handle nodes, its hit test and its
+ * The resize tool: it owns its handle nodes, its hit test and its
  * gesture.
  *
  * Handles and the selection frame are mounted into the shared `.handles` layer,
@@ -37,10 +74,15 @@ export type ResizeToolOptions = Omit<ResizeOptions, "getHandle"> & {
  * tapping a row in the editor's list. In that case the stale flag is set but
  * the guard prevents a remount under a live capture.
  */
-export const createResizeTool = (options: ResizeToolOptions): Tool => {
+export const createResizeTool = (options: ResizeToolOptions): ResizeTool => {
   let layer: HTMLElement | undefined;
   let target: ToolTarget | undefined;
-  let mounted = false;
+  /**
+   * What is mounted: the item and the set of grips, or undefined for nothing.
+   * The grips are part of it because an item that stops forcing its ratio keeps
+   * its index — comparing that alone would never bring the sides back.
+   */
+  let mounted: string | undefined;
 
   const controller = createResizeController({
     ...options,
@@ -59,11 +101,11 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     layer?.style.removeProperty("--item-y");
     layer?.style.removeProperty("--item-w");
     layer?.style.removeProperty("--item-h");
-    mounted = false;
+    mounted = undefined;
   };
 
-  /** The four corners plus the frame, created once and reused for ever. */
-  const mount = (index: number): void => {
+  /** The handles plus the frame, created once and reused until the key changes. */
+  const mount = (index: number, grips: Grip[], key: string): void => {
     if (!layer) return;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "frame");
@@ -74,14 +116,14 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
     rect.setAttribute("height", "100%");
     svg.append(rect);
     layer.append(svg);
-    for (const grip of CORNER_GRIPS) {
+    for (const grip of grips) {
       const handle = document.createElement("div");
       handle.className = `handle handle-${grip}`;
       handle.dataset.grip = grip;
       handle.dataset.index = String(index);
       layer.append(handle);
     }
-    mounted = true;
+    mounted = key;
   };
 
   // The handle no longer sits inside the item, so `closest` cannot answer
@@ -98,9 +140,7 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
       : undefined;
   };
 
-  const tool: Tool = {
-    id: "resize",
-
+  const tool: ResizeTool = {
     render(next: ToolTarget | undefined): void {
       target = next;
       const config = next ? options.getConfig(next.index) : undefined;
@@ -109,16 +149,14 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
         unmount();
         return;
       }
-      // Remount only when the item changed, and never under a live gesture:
-      // a selection can change mid-gesture from two fingers, one on the
+      const grips = ratioIsForced(config) ? CORNER_GRIPS : [...CORNER_GRIPS, ...SIDE_GRIPS];
+      const key = `${next.index} ${grips.join(" ")}`;
+      // Remount only when the item or its grips changed, and never under a live
+      // gesture: a selection can change mid-gesture from two fingers, one on the
       // picture and one on a row of the editor's list.
-      const stale =
-        mounted &&
-        (layer.querySelector(".handle") as HTMLElement | null)?.dataset.index !==
-          String(next.index);
-      if ((!mounted || stale) && controller.resizingIndex() === undefined) {
+      if (mounted !== key && controller.resizingIndex() === undefined) {
         unmount();
-        mount(next.index);
+        mount(next.index, grips, key);
       }
       if (!mounted) return;
 
