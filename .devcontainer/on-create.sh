@@ -9,7 +9,7 @@ sudo chown node:node /ai-tools/.claude
 # remoteEnv does not reach lifecycle scripts (see devcontainer.json).
 export PATH="$HOME/.local/bin:$PATH"
 
-uv tool install -p 3.13 "serena-agent==2.1.0" --prerelease=allow
+uv tool install -p 3.13 "serena-agent==2.1.0"
 # tokenizers 1.0 dropped Tokenizer.enable_truncation, which chromadb 1.5.9 still
 # calls: mining dies on an AttributeError (chroma-core/chroma#8097).
 uv tool install mempalace --with "tokenizers<1"
@@ -27,14 +27,6 @@ claude plugin install superpowers@claude-plugins-official --scope user
 
 claude plugin marketplace add MemPalace/mempalace
 claude plugin install mempalace@mempalace --scope user
-
-# skills installs into .claude/skills and skills-lock.json under the current
-# directory, not the git root: pinned to the repo root, whoever invokes this.
-# Not changelog-maintenance, which the template also installs: it answers to
-# "on sort la 1.6" with an [Unreleased] workflow, where this repository has
-# ship-version, its own scripts and a release workflow that reads its headings.
-(cd "$(dirname "$0")/.." &&
-	npx -y skills add lalexdotcom/skills -s handoff -a claude-code -y)
 
 # Serena honours project.yml's ls_specific_settings, which point typescript_tsgo
 # at the project's own TypeScript, only for a trusted project.
@@ -63,3 +55,11 @@ claude mcp add --transport http serena http://127.0.0.1:9121/mcp --scope user
 # persisted /ai-tools. The home is fresh at on-create: nothing to migrate.
 mkdir -p /ai-tools/.cache/chroma "$HOME/.cache"
 ln -sfn /ai-tools/.cache/chroma "$HOME/.cache/chroma"
+
+# skills installs into .claude/skills and skills-lock.json under the current
+# directory, not the git root: pinned to the repo root, whoever invokes this.
+# Not changelog-maintenance, which the template also installs: it answers to
+# "on sort la 1.6" with an [Unreleased] workflow, where this repository has
+# ship-version, its own scripts and a release workflow that reads its headings.
+(cd "$(dirname "$0")/.." &&
+	npx -y skills add lalexdotcom/skills -s handoff -a claude-code -y)

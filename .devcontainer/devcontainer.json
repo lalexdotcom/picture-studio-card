@@ -105,10 +105,8 @@
 				// applies the same resolution to this path.
 				"js/ts.tsdk.path": "node_modules/typescript/lib",
 				// Machine-scoped (the Claude Code extension declares both as `scope: machine`), so they
-				// cannot live in .vscode/settings.json. They belong here rather than in post-create.sh:
-				// VS Code writes these into ~/.vscode-server/data/Machine/settings.json BEFORE attaching,
-				// whereas postCreateCommand runs after the window is already attached — too late for the
-				// session that triggered the rebuild, which then starts without them.
+				// cannot live in .vscode/settings.json. VS Code writes these into
+				// ~/.vscode-server/data/Machine/settings.json before attaching.
 				"claudeCode.allowDangerouslySkipPermissions": true,
 				"claudeCode.initialPermissionMode": "bypassPermissions"
 			}

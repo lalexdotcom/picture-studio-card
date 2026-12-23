@@ -33,4 +33,7 @@ printf 'n\n%.0s' {1..100} | serena project index "$PWD"
 
 # --auto-mine fills the palace (--yes alone still prompts, and a closed stdin
 # declines); re-runs skip files already mined. --no-llm: no Ollama here.
-mempalace init --yes --auto-mine --no-llm "$PWD"
+# Non-fatal: a failed post-create skips post-start.sh and post-attach.sh, so a
+# cut model download would also cost Serena and the gh login.
+mempalace init --yes --auto-mine --no-llm "$PWD" ||
+	echo "MemPalace not filled; re-run: mempalace mine $PWD" >&2

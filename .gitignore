@@ -26,6 +26,10 @@ captures/
 mempalace.yaml
 entities.json
 
-# Agent state mounted at /ai-tools: Serena, MemPalace and Claude transcripts. The
-# Claude credentials are not here, they live in a Docker volume.
+# Permission grants Claude Code writes as you approve them: machine-specific.
+.claude/settings.local.json
+
+# Agent state mounted at /ai-tools: Serena, MemPalace and Claude transcripts and
+# memory. Their only copy: `git clean -fdx` would delete them. The Claude
+# credentials are not here, they live in a Docker volume.
 .devcontainer/.ai-tools/
