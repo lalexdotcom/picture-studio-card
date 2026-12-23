@@ -40,7 +40,8 @@ export interface ResizeOptions {
   onCommit(index: number, box: ImageBox, position?: Position): void;
   onStretch?(index: number, stretched: boolean | undefined): void;
   /**
-   * Called once per applied frame, after the wrapper's pixels are written.
+   * Called once per applied frame, after the wrapper's pixels are written — and
+   * once more when a gesture that commits nothing puts the item back.
    *
    * The controller does not know what a handle is and must not learn: this
    * says "the box moved", and whoever cares redraws. `createResizeTool` is
@@ -478,6 +479,8 @@ export const createResizeController = (options: ResizeOptions) => {
       s.hit.element.style.width = s.originStyle.width;
       s.hit.element.style.height = s.originStyle.height;
       s.hit.element.style.maxHeight = s.originStyle.maxHeight;
+      // The box moved back, and no config is coming to announce it.
+      options.onFrame?.();
     };
 
     if (cancelled || !surfaceBox) {

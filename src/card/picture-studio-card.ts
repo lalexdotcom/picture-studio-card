@@ -251,6 +251,7 @@ export class PictureStudioCard extends LitElement {
       // arrives at the release.
       this._renderHandles();
     },
+    onRestore: () => this._renderHandles(),
     onSelect: (index) => activeEditor()?.select(index, "picture"),
   });
 
@@ -283,10 +284,21 @@ export class PictureStudioCard extends LitElement {
    * theme swapping its tokens: layout used to move the handles for free, and
    * now nobody would call anything at all. This is the only mechanism in the
    * design that has no existing counterpart.
+   *
+   * It watches `.root` **and the selected item**: a picture that finishes
+   * loading, or a camera whose ratio arrives late, resizes the item while the
+   * card keeps its size.
    */
   private _relayout = new ResizeObserver(() => {
     this._renderHandles();
   });
+  /** The wrapper `_relayout` watches besides `.root`. */
+  private _watched?: HTMLElement;
+
+  private _stopRelayout(): void {
+    this._relayout.disconnect();
+    this._watched = undefined;
+  }
 
   constructor() {
     super();
@@ -437,7 +449,7 @@ export class PictureStudioCard extends LitElement {
     } else {
       this._drag.detach();
       this._resize.detach();
-      this._relayout.disconnect();
+      this._stopRelayout();
     }
 
     // Registered on the same condition the drag is armed on, so the editor only
@@ -510,7 +522,7 @@ export class PictureStudioCard extends LitElement {
     // accumulates two orphaned window listeners per commit, each holding a
     // reference to a dead element's state.
     this._resize.detach();
-    this._relayout.disconnect();
+    this._stopRelayout();
   }
 
   protected updated(changed: PropertyValues): void {
@@ -1168,6 +1180,13 @@ export class PictureStudioCard extends LitElement {
   private _renderHandles(): void {
     const sel = this.selected;
     const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
+    // Never from a card that has left the page: `_syncItems` can land late, and
+    // by then the wrapper may belong to the successor that adopted it.
+    if (this.isConnected && wrapper !== this._watched) {
+      if (this._watched) this._relayout.unobserve(this._watched);
+      if (wrapper) this._relayout.observe(wrapper);
+      this._watched = wrapper;
+    }
     this._resize.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
   }
 
@@ -1526,11 +1545,10 @@ export class PictureStudioCard extends LitElement {
        The ring is an outline, not a box-shadow, because outline-offset leaves a
        real gap the image shows through; a ring flush against the badge reads as
        part of it.
-       The dragging class repeats the ring for the length of the gesture: the
-       selection arrives through a re-render, and pointer capture plus the config
-       round trip can each cost a frame. No transition anywhere, for the same
-       reason — a re-entry would fade in from zero and turn a one-frame gap into
-       a visible flash. */
+       No transition anywhere: the selection arrives through a re-render, and
+       pointer capture plus the config round trip can each cost a frame, so a
+       re-entry would fade in from zero and turn a one-frame gap into a visible
+       flash. */
     /* The card decides the affordance of pointing; the item decides whether it
        is clickable and what it looks like under the pointer. :has rather than a
        class the card would have to keep in sync: the element already carries the

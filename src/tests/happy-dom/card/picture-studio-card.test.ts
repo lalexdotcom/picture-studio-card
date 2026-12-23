@@ -1411,6 +1411,32 @@ describe("image items", () => {
     expect(wrapper.style.maxHeight).toBe("");
   });
 
+  it("drops the gesture's fit mode once a config lands", async () => {
+    const config = (height?: number) => ({
+      type: CARD_TYPE,
+      image: "/bg.png",
+      items: [
+        {
+          type: "element",
+          position: { top: 50, left: 50 },
+          config: { type: "image", image: "/a.png", width: 40, ...(height ? { height } : {}) },
+        },
+      ],
+    });
+    const card = await mountCard(config(25));
+    const image = card.renderRoot.querySelector(".item.element")?.firstElementChild as
+      | (HTMLElement & { stretch?: boolean })
+      | undefined;
+    if (!image) throw new Error("no image element");
+    image.stretch = true;
+    // Left in place, it would keep stretching an image whose height the form
+    // has just removed.
+    card.setConfig(config());
+    await flush();
+    expect(image.isConnected).toBe(true);
+    expect(image.stretch).toBeUndefined();
+  });
+
   it("a live camera is drawn in keep-ratio, whatever height the config carries", async () => {
     // hui-image holds its `.ratio` container for a stream — no <img> ever loads
     // to settle _lastImageHeight — and that container ignores an imposed
@@ -1584,9 +1610,8 @@ describe("resize handles", () => {
   it("shows them only on the selected item: mounted by JS, not CSS display-toggle", async () => {
     // Old strategy: .handle { display:none } toggled to display:block via
     // .editing .item.selected > .handle. Current strategy: the tool mounts
-    // handles into the selected wrapper only — so the CSS neither hides nor
-    // shows them, and position:absolute keeps mounting one from shifting any
-    // wrapper's box.
+    // handles into the .handles layer, for the selected item only — so the CSS
+    // neither hides nor shows them.
     const rules = cssRules(PictureStudioCard.styles);
     expect(rules.get(".handles .handle")).toMatch("position: absolute");
     expect(rules.get(".editing .item.selected > .handle")).toBeUndefined();

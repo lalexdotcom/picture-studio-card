@@ -1,7 +1,8 @@
-import { afterEach, expect, it } from "@rstest/core";
+import { afterEach, describe, expect, it } from "@rstest/core";
 import {
   cleanup,
   enterEditing,
+  flush,
   LAYER,
   mountCard,
   move,
@@ -49,6 +50,30 @@ const armed = async (config: unknown) => {
   await card.updateComplete;
   const handle = root(card).querySelector(".handles .handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
+};
+
+/** `--psc-ring-centre` at its default: how far the frame stands off the item. */
+const RING = 2;
+
+/**
+ * The frame against the ITEM, never against the handles: both are placed from
+ * the same four variables, so they agree with each other however stale they are.
+ */
+const expectFrameOnItem = (card: Awaited<ReturnType<typeof mountCard>>): void => {
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
+  expect(item.left - frame.left).toBeCloseTo(RING, 1);
+  expect(item.top - frame.top).toBeCloseTo(RING, 1);
+  expect(frame.right - item.right).toBeCloseTo(RING, 1);
+  expect(frame.bottom - item.bottom).toBeCloseTo(RING, 1);
+};
+
+const cancel = async (target: HTMLElement): Promise<void> => {
+  // The harness's gestures run on pointer 1.
+  target.dispatchEvent(
+    new PointerEvent("pointercancel", { pointerId: 1, bubbles: true, composed: true }),
+  );
+  await flush();
 };
 
 /**
@@ -231,6 +256,7 @@ it("handles follow the item during a resize gesture", async () => {
   const br = centre("bottom-right");
   expect(br.x).toBeCloseTo(frame.right, 1);
   expect(br.y).toBeCloseTo(frame.bottom, 1);
+  expectFrameOnItem(card);
 });
 
 /**
@@ -263,6 +289,7 @@ it("handles stay on the ring after a resize commits", async () => {
   const br = centre("bottom-right");
   expect(br.x).toBeCloseTo(frame.right, 0);
   expect(br.y).toBeCloseTo(frame.bottom, 0);
+  expectFrameOnItem(card);
 });
 
 /**
@@ -303,6 +330,70 @@ it("handles follow the item during a body drag", async () => {
   const br = centre("bottom-right");
   expect(br.x).toBeCloseTo(frame.right, 1);
   expect(br.y).toBeCloseTo(frame.bottom, 1);
+  expectFrameOnItem(card);
+});
+
+/**
+ * Every way the item's box can change must carry the frame with it. While the
+ * handles were children of the wrapper, layout did it for free; on their own
+ * layer, a path that forgets to redraw leaves them where the item used to be.
+ */
+describe("the frame stays on the item", () => {
+  it("during a free corner drag, and when SHIFT is let go with the pointer still", async () => {
+    const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, handle, { x: 80, y: 40 });
+    await move(card, handle, { x: 160, y: 140 }, { shiftKey: true });
+    expectFrameOnItem(card);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift", shiftKey: false }));
+    expectFrameOnItem(card);
+  });
+
+  it("during a side drag", async () => {
+    const { card } = await armed(imageCard("/wide-2x1.png", 20));
+    const handle = root(card).querySelector(".handle-right") as HTMLElement;
+    await press(card, handle, { x: 80, y: 20 });
+    await move(card, handle, { x: 150, y: 20 });
+    expectFrameOnItem(card);
+  });
+
+  it("after a click that jittered without becoming a drag", async () => {
+    const { card, spy, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, wrapper, { x: 40, y: 20 });
+    await move(card, wrapper, { x: 43, y: 22 });
+    await release(card, wrapper, { x: 43, y: 22 });
+    expect(spy.commits).toHaveLength(0);
+    expectFrameOnItem(card);
+  });
+
+  it("after a drag the system cancelled", async () => {
+    const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, wrapper, { x: 40, y: 20 });
+    await move(card, wrapper, { x: 140, y: 60 });
+    await cancel(wrapper);
+    expectFrameOnItem(card);
+  });
+
+  it("after a resize the system cancelled", async () => {
+    const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
+    await press(card, handle, { x: 80, y: 40 });
+    await move(card, handle, { x: 160, y: 80 });
+    await cancel(handle);
+    expectFrameOnItem(card);
+  });
+
+  it("when the picture takes another shape by itself", async () => {
+    const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+    const before = wrapper.getBoundingClientRect().height;
+    // What a picture that finishes loading does: the box follows, and neither
+    // the config nor the card's own size has changed.
+    const hui = wrapper.firstElementChild?.shadowRoot?.querySelector("hui-image") as HTMLElement;
+    hui.style.height = "auto";
+    hui.style.aspectRatio = "1 / 1";
+    await flush();
+    await flush();
+    expect(wrapper.getBoundingClientRect().height).toBeGreaterThan(before + 20);
+    expectFrameOnItem(card);
+  });
 });
 
 /**

@@ -33,7 +33,7 @@ afterEach(cleanup);
  * onSelect(0) when its wrapper is pressed and released.
  *
  * The image type is deliberate: selecting it switches the toolbar from the
- * anchor group alone to anchor group + separator + tools. That is the one
+ * anchor group alone to anchor group + separator + button. That is the one
  * transition that could produce a vertical jump if the bar's height were
  * derived from whichever group is tallest rather than declared.
  */
@@ -155,7 +155,7 @@ it("keeps the card the same height whether or not something is selected", async 
   // Without a selection the toolbar renders the anchor group only.
   const idle = cardHeight(card);
 
-  // Selecting the image item adds the separator + tools group to the bar.
+  // Selecting the image item adds the separator + proportions button to the bar.
   // The bar's declared min-height and the buttons' declared height are what
   // keeps the two states the same height.
   await selectItem(card, 0);
