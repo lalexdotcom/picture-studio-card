@@ -1,9 +1,8 @@
 import { css, html, LitElement, nothing } from "lit";
-import { assertNever, type PictureItem } from "../config";
+import type { PictureItem } from "../config";
 import { ANCHOR_OFFSETS, type Anchor } from "../position";
 import { localizeOwn } from "../strings";
 import type { HomeAssistant } from "../types";
-import { DEFAULT_TOOL, type ToolId } from "./tools/tool";
 
 /**
  * The editor's toolbar, docked between the card heading and the picture.
@@ -42,19 +41,11 @@ export class PictureStudioToolbar extends LitElement {
     hass: { attribute: false },
     item: { attribute: false },
     index: { attribute: false },
-    tool: { attribute: false },
   };
 
   declare hass?: HomeAssistant;
   declare item?: PictureItem;
   declare index?: number;
-  declare tool?: ToolId;
-
-  /** Tools apply to an image element and to nothing else, for now. */
-  private get _hasTools(): boolean {
-    const item = this.item;
-    return item?.type === "element" && item.config.type === "image";
-  }
 
   private get _disabled(): boolean {
     return this.item === undefined || this.index === undefined || this.item.type === "unknown";
@@ -64,11 +55,6 @@ export class PictureStudioToolbar extends LitElement {
     return html`
       <div class="bar">
         <div class="anchor-group">${this._renderAnchorGroup()}</div>
-        ${
-          this._hasTools
-            ? html`<hr class="sep" /><div class="tools">${this._renderTools()}</div>`
-            : nothing
-        }
         ${buildStamp() ? html`<span class="stamp" title="build">${buildStamp()}</span>` : nothing}
       </div>
       <dialog
@@ -166,62 +152,6 @@ export class PictureStudioToolbar extends LitElement {
     // Do not stopPropagation — the anchor-changed event must reach the card listener.
   };
 
-  private _renderTools() {
-    // Two things, not one row of three. The picker is a segmented control whose
-    // members are alternatives — exactly one is active — while restoring the
-    // ratio is an action that happens and is over. Soldering them into one group
-    // would say they are the same kind of control.
-    return html`
-      <div class="tool-picker">
-        <button
-        type="button"
-        class=${`tool resize${!this.tool || this.tool === "resize" ? " on" : ""}`}
-        aria-pressed=${!this.tool || this.tool === "resize"}
-        title=${localizeOwn(this.hass, "tool_resize")}
-        @click=${() => this._emitTool("resize")}
-      >
-        <ha-icon icon="mdi:resize"></ha-icon>
-      </button>
-      <button
-        type="button"
-        class=${`tool distort${this.tool === "distort" ? " on" : ""}`}
-        aria-pressed=${this.tool === "distort"}
-        title=${localizeOwn(this.hass, "tool_distort")}
-        @click=${() => this._emitTool("distort")}
-      >
-        <ha-icon icon="mdi:vector-square-edit"></ha-icon>
-        </button>
-      </div>
-      ${this._renderSubTools()}
-    `;
-  }
-
-  /**
-   * A switch rather than a lookup, on the `assertNever` precedent config.ts
-   * already sets: the day a third tool lands, this fails to compile until
-   * someone decides what it owns. A default branch would silently give it none.
-   */
-  private _renderSubTools() {
-    const tool = this.tool ?? DEFAULT_TOOL;
-    switch (tool) {
-      case "resize":
-        return nothing;
-      case "distort":
-        return nothing;
-    }
-    return assertNever(tool, "tool");
-  }
-
-  private _emitTool(tool: ToolId): void {
-    this.dispatchEvent(
-      new CustomEvent("tool-changed", {
-        detail: { tool },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
-
   static styles = css`
     :host {
       display: block;
@@ -232,10 +162,7 @@ export class PictureStudioToolbar extends LitElement {
          bar    = button + 2×bar-padding
        Written as calc() rather than as a comment, because the previous version
        stated the algebra in prose and asked the next reader to preserve it by
-       hand. A bar whose height is derived cannot drift from its buttons, and
-       that is what stops the picture jumping vertically when a badge selection
-       (anchor group alone) becomes an image selection (separator + tools) at
-       the exact moment the user is aiming at something.
+       hand. A bar whose height is derived cannot drift from its buttons.
        At the defaults: 18 + 2 + 2 = 22px buttons, 22 + 8 = 30px bar.
        Touch target: far below HA's 48px guideline, deliberately. This is editor
        chrome in the dialog preview, where the gesture that matters is dragging
@@ -286,37 +213,26 @@ export class PictureStudioToolbar extends LitElement {
       color: var(--primary-text-color);
       cursor: pointer;
     }
-    /* The groups are flex, and that is load-bearing rather than cosmetic: as
-       block containers their buttons were inline-level, so they sat on a text
+    /* The group is flex, and that is load-bearing rather than cosmetic: as a
+       block container its buttons were inline-level, so they sat on a text
        baseline — misaligned against each other — and the newline between two
        button tags in the template rendered as a space, which pushed the
        segments apart and defeated the shared-hairline rule below. */
-    .anchor-group,
-    .tools,
-    .tool-picker,
-    .sub-tools {
+    .anchor-group {
       display: flex;
       align-items: center;
     }
-    /* The tools row holds the picker, a segmented control. */
-    .tools {
-      gap: var(--ha-space-2, 8px);
-    }
     /* Adjacent segments share one hairline instead of drawing two side by side. */
-    .anchor-group button + button,
-    .tool-picker button + button {
+    .anchor-group button + button {
       margin-inline-start: calc(-1 * var(--psc-toolbar-border-width, 1px));
     }
     /* Every button is rounded; a segment then gives back the corners that face
-       its neighbours, so a group is rounded only at its two ends and a button
-       standing alone — the restore one — keeps all four. */
-    .anchor-group button:not(:first-child),
-    .tool-picker button:not(:first-child) {
+       its neighbours, so the group is rounded only at its two ends. */
+    .anchor-group button:not(:first-child) {
       border-start-start-radius: 0;
       border-end-start-radius: 0;
     }
-    .anchor-group button:not(:last-child),
-    .tool-picker button:not(:last-child) {
+    .anchor-group button:not(:last-child) {
       border-start-end-radius: 0;
       border-end-end-radius: 0;
     }
@@ -346,16 +262,6 @@ export class PictureStudioToolbar extends LitElement {
       width: var(--psc-toolbar-icon-size, 18px);
       height: var(--psc-toolbar-icon-size, 18px);
       --mdc-icon-size: var(--psc-toolbar-icon-size, 18px);
-    }
-    /* The separator is a full-height hairline ruled between the anchor group and
-       the tools group. It uses the same token chain as the anchor-input grid
-       border, so the two elements stay visually consistent across themes. */
-    .sep {
-      align-self: stretch;
-      border: none;
-      border-left: 1px solid
-        var(--ha-switch-border-color, var(--ha-color-border-neutral-normal, var(--divider-color)));
-      margin: 0;
     }
     /* The miniature is a 3×3 grid occupying exactly the box an icon would, so
        the two buttons of the anchor group are the same size whatever is in them.

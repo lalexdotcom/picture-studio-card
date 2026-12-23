@@ -239,6 +239,23 @@ it("handles follow the item during a body drag", async () => {
 });
 
 /**
+ * A handle straddles the corner, so a sliver of it lies over the picture. The
+ * selected item carries a z-index; if that number could reach the chrome, the
+ * sliver would be painted under the image and answer as the image — a press
+ * there would move the item instead of resizing it.
+ */
+it("keeps the handles above the selected item where the two overlap", async () => {
+  const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 20));
+
+  // Two pixels in, not one: the wrapper's rounded corner is no hit target, and a
+  // point inside that curve would answer "handle" whatever the stacking is.
+  const box = wrapper.getBoundingClientRect();
+  const hit = (card.renderRoot as ShadowRoot).elementFromPoint(box.right - 2, box.bottom - 2);
+
+  expect(hit?.className).toBe("handle handle-bottom-right");
+});
+
+/**
  * The :has(.handles:empty) gate in action: a badge, which has no tool,
  * keeps the CSS outline; an image, which the tool frames, loses it.
  *

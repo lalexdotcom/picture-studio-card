@@ -122,8 +122,6 @@ describe("a real change", () => {
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => selected,
-      tool: () => "resize",
-      setTool: () => {},
     };
     card.preview = true;
     releaseEditor = registerEditor(editor);
@@ -143,49 +141,6 @@ describe("a real change", () => {
     expect(
       background(card).setConfigCalls + badges(card).reduce((sum, b) => sum + b.setConfigCalls, 0),
     ).toBe(before);
-  });
-});
-
-describe("the active tool survives a card rebuild", () => {
-  // Home Assistant destroys and recreates the card element on every config
-  // change. This test models that: the original card is removed and a fresh
-  // element is mounted against the same registered editor. The tool must read
-  // back from the editor's channel, not from anything the card remembered.
-  it("a fresh card element reads the tool from the editor, not from itself", async () => {
-    let currentTool = "resize";
-    const editor: EditorChannel = {
-      patchPosition: () => {},
-      patchSize: () => {},
-      patchAnchor: () => {},
-      select: () => {},
-      selectedIndex: () => undefined,
-      tool: () => currentTool as "resize" | "distort",
-      setTool: (t) => {
-        currentTool = t;
-        notifyEditors();
-      },
-    };
-    releaseEditor = registerEditor(editor);
-
-    const first = await mountCard(CONFIG_3);
-    first.preview = true;
-    notifyEditors();
-    await first.updateComplete;
-    expect((first as unknown as { tool: string }).tool).toBe("resize");
-
-    editor.setTool("distort");
-    await first.updateComplete;
-    expect((first as unknown as { tool: string }).tool).toBe("distort");
-
-    // Destroy the first card — modelling what Home Assistant does on commit.
-    first.remove();
-
-    // Mount a fresh card against the same editor (tool is still "distort").
-    const second = await mountCard(CONFIG_3);
-    second.preview = true;
-    notifyEditors();
-    await second.updateComplete;
-    expect((second as unknown as { tool: string }).tool).toBe("distort");
   });
 });
 
@@ -313,8 +268,6 @@ describe("visibility probes", () => {
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
-    tool: () => "resize",
-    setTool: () => {},
   };
 
   it("creates one probe, for the conditional item only", async () => {
@@ -436,8 +389,6 @@ describe("the condition marker", () => {
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
     });
     await flush();
   };
@@ -529,8 +480,6 @@ describe("editing flag on element rebuild", () => {
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
     });
     await flush();
 
@@ -686,8 +635,6 @@ describe("hui-error-badge display in editing mode", () => {
         patchAnchor: () => {},
         select: () => {},
         selectedIndex: () => undefined,
-        tool: () => "resize",
-        setTool: () => {},
       });
     }
     document.body.append(card);
@@ -1223,8 +1170,6 @@ describe("the toolbar", () => {
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
-      tool: () => "resize",
-      setTool: () => {},
     });
     await flush();
   };
@@ -1283,8 +1228,6 @@ describe("the preview reserves the height of the one it replaces", () => {
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
-    tool: () => "resize",
-    setTool: () => {},
   });
 
   it("pins the outgoing height on its successor, then lets go", async () => {
@@ -1528,8 +1471,6 @@ describe("resize handles", () => {
         notifyEditors();
       },
       selectedIndex: () => selected,
-      tool: () => "resize",
-      setTool: () => {},
     });
     (card as unknown as { preview: boolean }).preview = true;
     notifyEditors();
@@ -1742,16 +1683,10 @@ describe("resize handles", () => {
     expect(wrapper.style.height).toBe(heightAfterGestureStart);
   });
 
-  it("redraws the active tool while a different item is dragged", async () => {
+  it("redraws the handles while a different item is dragged", async () => {
     const { card } = await editing();
     let renders = 0;
-    const tools = (
-      card as unknown as {
-        _tools: Record<string, { render(t: unknown): void }>;
-      }
-    )._tools;
-    const resizeTool = tools.resize;
-    if (!resizeTool) throw new Error("resize tool not found");
+    const resizeTool = (card as unknown as { _resize: { render(t: unknown): void } })._resize;
     const real = resizeTool.render.bind(resizeTool);
     resizeTool.render = (t: unknown) => {
       renders += 1;
@@ -1796,27 +1731,6 @@ describe("resize handles", () => {
         bubbles: true,
       }),
     );
-  });
-
-  it("empties the layer and redraws in one task when the tool changes", async () => {
-    const { card } = await editing();
-    const layer = root(card).querySelector(".handles") as HTMLElement;
-    expect(layer.childElementCount).toBeGreaterThan(0);
-
-    // Neutralise the outgoing tool's own cleanup so the card's explicit
-    // emptying is the only thing that can satisfy the assertions below.
-    // Without this, detach() → unmount() would clear the layer regardless
-    // of whether the card does its part, and the test could not go red.
-    const tools = (card as unknown as { _tools: Record<string, { detach(): void }> })._tools;
-    if (!tools.resize) throw new Error("resize tool not found");
-    tools.resize.detach = () => {};
-
-    // The editor is the authority on the active tool; the card mirrors it.
-    (card as unknown as { tool: string }).tool = "distort";
-    await card.updateComplete;
-
-    expect(layer.childElementCount).toBe(0);
-    expect(layer.style.getPropertyValue("--item-w")).toBe("");
   });
 });
 

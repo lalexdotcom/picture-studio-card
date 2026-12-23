@@ -2,6 +2,11 @@
 
 Date: 2026-08-28 · Target release: 1.6.0 (pre-release line `next`)
 
+**Amended 2026-12-23: the toolbar carries the anchor and nothing else.** The tool
+picker, its second tool, the sub-tools and the `tool()` / `setTool()` channel
+described below were removed when the distortion was abandoned; the way back to
+keep-ratio had already gone with the image's single size.
+
 ## Goal
 
 Give the editor's preview a **toolbar**, docked in the card between the heading

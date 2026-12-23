@@ -39,9 +39,7 @@ import type {
   LovelaceGridOptions,
 } from "../types";
 import { createDragController } from "./drag-layer";
-import { createDistortTool } from "./tools/distort-tool";
 import { createResizeTool } from "./tools/resize-tool";
-import { DEFAULT_TOOL, type Tool, type ToolId } from "./tools/tool";
 
 /**
  * The slice of `hui-card` a probe uses. Declared rather than imported: it is
@@ -178,10 +176,6 @@ export class PictureStudioCard extends LitElement {
     editing: { state: true },
     // The badge whose form is open in the editor, mirrored here to mark it.
     selected: { state: true },
-    // The active corner-drag tool, mirrored from the editor for the same reason
-    // selected is: the card is rebuilt on every commit, so the editor is the
-    // one place that outlives it.
-    tool: { state: true },
     // hui-card assigns this from the view's layout: isPanel = layout === "panel".
     // Only CSS reads it, hence reflected — and under the name Home Assistant's
     // own container cards already use, ispanel. See the :host([ispanel]) rule.
@@ -193,7 +187,6 @@ export class PictureStudioCard extends LitElement {
   declare isPanel: boolean;
   declare editing: boolean;
   declare selected: number | undefined;
-  declare tool: ToolId;
   declare _config?: PictureStudioConfig;
 
   private _hass?: HomeAssistant;
@@ -226,7 +219,7 @@ export class PictureStudioCard extends LitElement {
   private _unsubscribe?: () => void;
 
   private _drag = createDragController({
-    isHandle: (target) => this._activeTool.hit(target) !== undefined,
+    isHandle: (target) => this._resize.hit(target) !== undefined,
     getIndexedWrapper: (target) => {
       const wrapper = (target as HTMLElement | null)?.closest?.(".item") as HTMLElement | null;
       const index = wrapper?.dataset.index;
@@ -253,33 +246,30 @@ export class PictureStudioCard extends LitElement {
       // SELECTED item, which is not necessarily the one under the finger — an
       // item can be dragged while another is selected, since the selection only
       // arrives at the release.
-      this._renderActiveTool();
+      this._renderHandles();
     },
     onSelect: (index) => activeEditor()?.select(index, "picture"),
   });
 
-  private _tools: Record<ToolId, Tool> = {
-    resize: createResizeTool({
-      getSurface: () => this.renderRoot.querySelector(".items"),
-      getAnchor: (index) => {
-        const item = this._config?.items[index];
-        if (!item || item.type === "unknown") return "auto";
-        return item.anchor ?? "auto";
-      },
-      getPosition: (index) => {
-        const item = this._config?.items[index];
-        return item && item.type !== "unknown" ? item.position : { ...DEFAULT_POSITION };
-      },
-      getConfig: (index) => {
-        const item = this._config?.items[index];
-        if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
-        return item.config;
-      },
-      getWrapper: (index) => this._wrappers[index],
-      onCommit: (index, size, position) => activeEditor()?.patchSize(index, size, position),
-    }),
-    distort: createDistortTool(),
-  };
+  private _resize = createResizeTool({
+    getSurface: () => this.renderRoot.querySelector(".items"),
+    getAnchor: (index) => {
+      const item = this._config?.items[index];
+      if (!item || item.type === "unknown") return "auto";
+      return item.anchor ?? "auto";
+    },
+    getPosition: (index) => {
+      const item = this._config?.items[index];
+      return item && item.type !== "unknown" ? item.position : { ...DEFAULT_POSITION };
+    },
+    getConfig: (index) => {
+      const item = this._config?.items[index];
+      if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
+      return item.config;
+    },
+    getWrapper: (index) => this._wrappers[index],
+    onCommit: (index, size, position) => activeEditor()?.patchSize(index, size, position),
+  });
 
   /**
    * The card changing width, the background resolving its natural height, a
@@ -288,18 +278,13 @@ export class PictureStudioCard extends LitElement {
    * design that has no existing counterpart.
    */
   private _relayout = new ResizeObserver(() => {
-    this._renderActiveTool();
+    this._renderHandles();
   });
-
-  private get _activeTool(): Tool {
-    return this._tools[this.tool];
-  }
 
   constructor() {
     super();
     this.preview = false;
     this.editing = false;
-    this.tool = DEFAULT_TOOL;
   }
 
   set hass(hass: HomeAssistant) {
@@ -380,8 +365,6 @@ export class PictureStudioCard extends LitElement {
     // read from the channel rather than round-tripped through Home Assistant.
     const selected = editing ? editor?.selectedIndex() : undefined;
     if (selected !== this.selected) this.selected = selected;
-    const tool = editing ? (editor?.tool() ?? DEFAULT_TOOL) : DEFAULT_TOOL;
-    if (tool !== this.tool) this.tool = tool;
     if (editing === this.editing) return;
     this.editing = editing;
   }
@@ -442,11 +425,11 @@ export class PictureStudioCard extends LitElement {
     const layer = this.hasUpdated ? this.renderRoot.querySelector(".handles") : null;
     if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
       this._drag.attach(root);
-      this._activeTool.attach(root, layer);
+      this._resize.attach(root, layer);
       this._relayout.observe(root);
     } else {
       this._drag.detach();
-      this._activeTool.detach();
+      this._resize.detach();
       this._relayout.disconnect();
     }
 
@@ -513,13 +496,13 @@ export class PictureStudioCard extends LitElement {
     this._unregisterCard?.();
     this._unregisterCard = undefined;
     this._drag.detach();
-    // Must detach the active tool explicitly: its pointer listeners live on
+    // Must detach the resize tool explicitly: its pointer listeners live on
     // `.root` (which dies with the shadow root) but `keydown`/`keyup` are
     // registered on `window`, which does not. Home Assistant rebuilds the card
     // element on every config commit, so without this call an edit session
     // accumulates two orphaned window listeners per commit, each holding a
     // reference to a dead element's state.
-    this._activeTool.detach();
+    this._resize.detach();
     this._relayout.disconnect();
   }
 
@@ -566,7 +549,7 @@ export class PictureStudioCard extends LitElement {
       this._adoptFromPredecessor();
       void this._syncBackground();
       // _syncItems ends with _applyPositions, so it is not called again here.
-      // _syncItems also calls _activeTool.render() after rebuilding wrappers.
+      // _syncItems also calls _resize.render() after rebuilding wrappers.
       void this._syncItems();
       // `preview` is in the gate because the condition marker keys on it: a
       // dashboard entering or leaving edit mode changes nothing else here, and
@@ -578,37 +561,11 @@ export class PictureStudioCard extends LitElement {
       this._applyMarks(this._config?.items ?? []);
     }
 
-    // When the active tool changes, detach the outgoing tool before attaching
-    // the incoming one: detaching unmounts the outgoing tool's handles, so
-    // attaching first would leave a frame with two tools listening on the same root.
-    if (changed.has("tool")) {
-      const oldToolId = changed.get("tool") as ToolId | undefined;
-      if (oldToolId) {
-        this._tools[oldToolId].detach();
-      }
-      // Emptied here and not left to the outgoing tool's detach: the layer is
-      // the card's, and `:has(.handles:empty)` must not see a half-cleared one.
-      // Both halves are in this same task, so the outline cannot blink in and
-      // out for a frame between them.
-      const layer = this.renderRoot.querySelector(".handles");
-      if (layer instanceof HTMLElement) {
-        layer.replaceChildren();
-        for (const name of ["--item-x", "--item-y", "--item-w", "--item-h"]) {
-          layer.style.removeProperty(name);
-        }
-      }
-      const root = this.renderRoot.querySelector(".root");
-      if (this.editing && root instanceof HTMLElement && layer instanceof HTMLElement) {
-        this._activeTool.attach(root, layer);
-        this._relayout.observe(root);
-      }
-    }
-
-    // Re-render the active tool's handles whenever the selection or the active
-    // tool changes. The config case is handled inside _syncItems, which rebuilds
-    // wrappers asynchronously before calling render there.
-    if (changed.has("selected") || changed.has("tool")) {
-      this._renderActiveTool();
+    // Redraw the handles whenever the selection changes. The config case is
+    // handled inside _syncItems, which rebuilds wrappers asynchronously before
+    // calling render there.
+    if (changed.has("selected")) {
+      this._renderHandles();
     }
   }
 
@@ -908,7 +865,7 @@ export class PictureStudioCard extends LitElement {
     this._applyPositions(items);
     // Render after wrappers are settled: if the shape changed, the above rebuilt
     // the DOM asynchronously and updated() ran before the new wrappers existed.
-    this._renderActiveTool();
+    this._renderHandles();
   }
 
   private _createChild(
@@ -1196,10 +1153,10 @@ export class PictureStudioCard extends LitElement {
    * comes through here: the two gestures, the commit, the selection, and the
    * relayout nobody announces.
    */
-  private _renderActiveTool(): void {
+  private _renderHandles(): void {
     const sel = this.selected;
     const wrapper = sel !== undefined ? this._wrappers[sel] : undefined;
-    this._activeTool.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
+    this._resize.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
   }
 
   /**
@@ -1224,7 +1181,7 @@ export class PictureStudioCard extends LitElement {
    * the item back on every hass tick. One question, not one flag per controller.
    */
   private _gestureIndex(): number | undefined {
-    return this._drag.draggingIndex() ?? this._activeTool.gestureIndex();
+    return this._drag.draggingIndex() ?? this._resize.gestureIndex();
   }
 
   /**
@@ -1284,14 +1241,10 @@ export class PictureStudioCard extends LitElement {
                   .hass=${this.hass}
                   .item=${this.selected === undefined ? undefined : this._config.items[this.selected]}
                   .index=${this.selected}
-                  .tool=${this.tool}
                   @anchor-changed=${(ev: CustomEvent<{ anchor: Anchor }>) => {
                     const index = this.selected;
                     if (index === undefined) return;
                     activeEditor()?.patchAnchor(index, ev.detail.anchor);
-                  }}
-                  @tool-changed=${(ev: CustomEvent<{ tool: ToolId }>) => {
-                    activeEditor()?.setTool(ev.detail.tool);
                   }}
                 ></picture-studio-toolbar>
               `
@@ -1364,13 +1317,25 @@ export class PictureStudioCard extends LitElement {
     }
     /* The items container is transparent to pointers; only the wrappers catch them, so
        the image stays clickable between badges. */
+    /* isolation: isolate is load-bearing, and the whole of what keeps the
+       chrome above the picture. It makes this a stacking context, so every
+       z-index an item carries is settled INSIDE here and can never reach
+       .handles — which is why that layer needs no z-index of its own and
+       document order alone decides between the two. Remove this line and the
+       selected item's z-index escapes into .root, lifts the item over the
+       layer, and the inner part of every resize handle is painted under the
+       picture and stops answering the pointer.
+       contain: paint would also make a stacking context and must NOT be used
+       for it: it clips as well, and the conditional markers deliberately
+       overhang their item. */
     .items {
       position: absolute;
       inset: 0;
       pointer-events: none;
+      isolation: isolate;
     }
     /* The chrome's drawing surface: one layer above every item, filled by the
-       active tool and by nothing else. Last child of .root, so it paints above
+       resize tool and by nothing else. Last child of .root, so it paints above
        .items by document order and needs no z-index.
        It must contain NOTHING of its own — not even whitespace — because the
        outline rule below asks whether it is :empty, and a text node counts. */
@@ -1427,13 +1392,13 @@ export class PictureStudioCard extends LitElement {
          discoverable of the two gestures. Grab belongs to the gesture itself. */
       cursor: pointer;
       touch-action: none;
-      /* The rings follow this radius; badges are pills, so match them. */
-      border-radius: var(--ha-badge-border-radius, 999px);
-    }
-    /* Elements (state-icon) have a square shape; the pill radius is wrong for
-       them. Badges keep the default pill via the rule above. */
-    .editing .item.element {
+      /* The wrapper carries no background of its own and takes this radius
+         purely so the halo and the ring trace the shape of what it holds — a
+         soft rectangle for everything, a pill overridden for badges. */
       border-radius: 4px;
+    }
+    .editing .item.badge {
+      border-radius: var(--ha-badge-border-radius, 999px);
     }
     .editing .item.dragging {
       cursor: grabbing;
@@ -1459,17 +1424,21 @@ export class PictureStudioCard extends LitElement {
     .item:has(> [clickable]) {
       cursor: pointer;
     }
+    /* A soft glow rather than a crisp spread ring, so pointing reads as ambient
+       and cannot be mistaken for the selection. Full alpha: at half of it the
+       glow was lost on a pale floor plan. box-shadow and not drop-shadow, which
+       traces painted alpha and would draw nothing around a chromeless icon. */
     .editing .item:hover {
-      box-shadow: 0 0 0 4px rgba(var(--rgb-primary-color, 3, 169, 244), 0.35);
+      box-shadow: 0 0 8px rgb(var(--rgb-primary-color, 3, 169, 244));
     }
     /* Twin ring lives in badge-list.ts under .item.selected (--error-color, for
        items that are selected but refused a form). Two lines, not worth a shared
        module — the comment is the link between them. */
-    /* The outline speaks for the item only while the active tool draws nothing.
-       A tool that mounts anything into .handles owns the frame instead, and this
+    /* The outline speaks for the item only while the resize tool draws nothing.
+       When it mounts anything into .handles it owns the frame instead, and this
        rule falls silent — which is the whole of spec decision 4. It is the common
-       case, not a fallback: tools apply to an image element and to nothing else,
-       so a badge, an icon and a label all come through here.
+       case, not a fallback: resizing applies to an image element and to nothing
+       else, so a badge, an icon and a label all come through here.
        The form on the left names the selected item, so the ring belongs to it and
        to nothing else. .dragging used to carry the ring as well, to bridge the
        frames between a release and the selection arriving through a re-render —
@@ -1496,8 +1465,9 @@ export class PictureStudioCard extends LitElement {
        single authority, the list order. .dragging is there in its own right:
        the selection arrives through a re-render, which pointer capture can
        precede by a frame.
-       It also settles paint order: stacking follows document order, so a later
-       item would otherwise paint over the selected item's handles. */
+       It settles paint order among items and nothing else: without it, a later
+       item would paint over the selected one. It cannot reach the chrome —
+       .items is a stacking context, so this number is spent entirely inside it. */
     .editing .item.selected,
     .editing .item.dragging {
       z-index: 1;

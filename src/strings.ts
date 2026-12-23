@@ -56,8 +56,6 @@ const STRINGS = {
     items_error: "Some items are unreadable",
     items_warning: "Some items need attention",
     aspect_ratio_hint: "16:9, 16x9, 1.78 or 56.25% — decimals use a point.",
-    tool_resize: "Resize",
-    tool_distort: "Distort",
   },
   fr: {
     items: "Items",
@@ -107,8 +105,6 @@ const STRINGS = {
     items_error: "Des items sont illisibles",
     items_warning: "Des items demandent attention",
     aspect_ratio_hint: "16:9, 16x9, 1.78 ou 56.25% — les décimales s'écrivent avec un point.",
-    tool_resize: "Redimensionner",
-    tool_distort: "Distordre",
   },
 } as const;
 

@@ -1,13 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
-import { createDistortTool } from "../../../card/tools/distort-tool";
 import type { ResizeToolOptions } from "../../../card/tools/resize-tool";
 import { createResizeTool } from "../../../card/tools/resize-tool";
 
-/**
- * Creates the DOM scaffolding and base options both tool suites need.
- * Each suite calls this in its own beforeEach so the fixtures are fresh
- * and independent.
- */
+/** Creates the DOM scaffolding and base options, fresh for every test. */
 function makeBaseFixtures() {
   const root = document.createElement("div");
   const surface = document.createElement("div");
@@ -173,56 +168,5 @@ describe("createResizeTool", () => {
     tool.render({ element: wa, index: 0 });
     const grips = [...l.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip);
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
-  });
-});
-
-describe("createDistortTool", () => {
-  let root: HTMLElement;
-  let wrapperA: HTMLElement;
-  let layer: HTMLElement;
-  let options: ResizeToolOptions;
-  let commits: unknown[][];
-
-  beforeEach(() => {
-    const f = makeBaseFixtures();
-    root = f.root;
-    wrapperA = f.wrapperA;
-    layer = f.layer;
-    commits = [];
-    options = {
-      ...f.options,
-      onCommit: (...args) => {
-        commits.push(args);
-      },
-    };
-  });
-
-  afterEach(() => document.body.replaceChildren());
-
-  it("draws nothing, hits nothing, and commits nothing", () => {
-    const tool = createDistortTool();
-    tool.render({ element: wrapperA, index: 0 });
-    expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
-    expect(tool.hit(wrapperA)).toBeUndefined();
-    tool.attach(root, layer);
-    root.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    expect(commits).toHaveLength(0);
-  });
-
-  it("takes the handles away when it becomes active, and gives them back", () => {
-    const resize = createResizeTool(options);
-    const distort = createDistortTool();
-    resize.attach(root, layer);
-    resize.render({ element: wrapperA, index: 0 });
-    expect(layer.querySelectorAll(".handle")).toHaveLength(4);
-    resize.detach();
-    distort.attach(root, layer);
-    distort.render({ element: wrapperA, index: 0 });
-    expect(layer.querySelectorAll(".handle")).toHaveLength(0);
-    // Prove the return path: detach distort, re-attach and re-render resize.
-    distort.detach();
-    resize.attach(root, layer);
-    resize.render({ element: wrapperA, index: 0 });
-    expect(layer.querySelectorAll(".handle")).toHaveLength(4);
   });
 });

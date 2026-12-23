@@ -46,14 +46,12 @@ describe("the toolbar", () => {
     expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it("draws no separator for an item that has no tools", async () => {
-    const el = await mount(badgeItem, 0);
-    expect(el.renderRoot.querySelector(".sep")).toBeNull();
-  });
-
-  it("draws the separator for an image", async () => {
-    const el = await mount(imageItem, 0);
-    expect(el.renderRoot.querySelector(".sep")).not.toBeNull();
+  it("carries the anchor group and nothing else, whatever is selected", async () => {
+    for (const item of [badgeItem, imageItem]) {
+      const el = await mount(item, 0);
+      const groups = [...(el.renderRoot.querySelector(".bar")?.children ?? [])];
+      expect(groups.map((g) => g.className)).toEqual(["anchor-group"]);
+    }
   });
 
   it("emits auto when the wand is pressed", async () => {
@@ -135,34 +133,6 @@ describe("the toolbar", () => {
     await el.updateComplete;
     expect(seen).toBe("bottom-left");
     expect((el.renderRoot.querySelector("dialog") as HTMLDialogElement).open).toBe(false);
-  });
-
-  it("no longer offers a proportions action", async () => {
-    const el = await mount(imageItem, 0);
-    expect(el.renderRoot.querySelector("button.keep-ratio")).toBeNull();
-  });
-
-  it("shows both tools for an image, with resize active by default", async () => {
-    const el = await mount(imageItem, 0);
-    expect(el.renderRoot.querySelectorAll(".tools button.tool")).toHaveLength(2);
-    expect(
-      (el.renderRoot.querySelector("button.tool.resize") as HTMLElement).classList.contains("on"),
-    ).toBe(true);
-  });
-
-  it("emits the tool the user pressed", async () => {
-    const el = await mount(imageItem, 0);
-    let seen: string | undefined;
-    el.addEventListener("tool-changed", (ev) => {
-      seen = (ev as CustomEvent<{ tool: string }>).detail.tool;
-    });
-    (el.renderRoot.querySelector("button.tool.distort") as HTMLButtonElement).click();
-    expect(seen).toBe("distort");
-  });
-
-  it("shows no tool picker for an item with no corners", async () => {
-    const el = await mount(badgeItem, 0);
-    expect(el.renderRoot.querySelectorAll(".tools button.tool")).toHaveLength(0);
   });
 
   /**

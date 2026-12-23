@@ -1,6 +1,35 @@
 import type { Grip } from "../../resize-box";
 import { createResizeController, type ResizeHit, type ResizeOptions } from "../resize-layer";
-import type { Tool, ToolTarget } from "./tool";
+
+export interface ToolTarget {
+  element: HTMLElement;
+  index: number;
+}
+
+/** What the card holds: a gesture that owns its handles, its hit test and its controller. */
+export interface ResizeTool {
+  /**
+   * Reconciles handles with the current selection and positions them on the
+   * item's current box. Mounting is skipped during a live gesture to avoid DOM
+   * churn under a captured pointer; positioning always happens so handles track
+   * the item in real time.
+   */
+  render(target: ToolTarget | undefined): void;
+  /**
+   * `root` is where the tool listens; `layer` is where it draws. Two nodes and
+   * not one: the pointer must be caught over the whole picture, while the
+   * drawing belongs to a surface that holds nothing else.
+   */
+  attach(root: HTMLElement, layer: HTMLElement): void;
+  detach(): void;
+  /** Single owner of the hit test for its own handles. */
+  hit(target: EventTarget | null): ResizeHit | undefined;
+  /**
+   * The index of the item under the live gesture, or undefined when idle. Both
+   * the drag and the card ask on every event, to leave its live pixels alone.
+   */
+  gestureIndex(): number | undefined;
+}
 
 /** The four corners, in DOM order. */
 const CORNER_GRIPS: Grip[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
@@ -37,7 +66,7 @@ export type ResizeToolOptions = Omit<ResizeOptions, "getHandle"> & {
  * tapping a row in the editor's list. In that case the stale flag is set but
  * the guard prevents a remount under a live capture.
  */
-export const createResizeTool = (options: ResizeToolOptions): Tool => {
+export const createResizeTool = (options: ResizeToolOptions): ResizeTool => {
   let layer: HTMLElement | undefined;
   let target: ToolTarget | undefined;
   let mounted = false;
@@ -98,9 +127,7 @@ export const createResizeTool = (options: ResizeToolOptions): Tool => {
       : undefined;
   };
 
-  const tool: Tool = {
-    id: "resize",
-
+  const tool: ResizeTool = {
     render(next: ToolTarget | undefined): void {
       target = next;
       const config = next ? options.getConfig(next.index) : undefined;

@@ -26,6 +26,15 @@
   photograph that read as a rendering fault rather than as an answer to the
   mouse. Icons and labels without a chrome still grow, and every clickable item
   still shows a pointer cursor.
+- Hovering an item in the editor now shows a soft glow rather than a crisp
+  outline.
+
+### Removed
+
+- **The Distort tool is gone, and it is not coming.** `1.6.0-beta.1` showed the
+  button and said the distortion would follow in a later pre-release; that is
+  abandoned. Resizing is all that is left to choose, so the tool picker goes with
+  it: select an image and its handles are there.
 
 ## 1.6.0-beta.1 — 2026-08-31
 

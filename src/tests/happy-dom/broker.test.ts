@@ -8,7 +8,6 @@ import {
   registerEditor,
   subscribeEditors,
 } from "../../broker";
-import { DEFAULT_TOOL } from "../../card/tools/tool";
 import type { Position } from "../../position";
 
 const channel = (): EditorChannel => ({
@@ -17,8 +16,6 @@ const channel = (): EditorChannel => ({
   patchAnchor: () => undefined,
   select: () => undefined,
   selectedIndex: () => undefined,
-  tool: () => DEFAULT_TOOL,
-  setTool: () => undefined,
 });
 
 const card = () => ({
