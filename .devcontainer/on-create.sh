@@ -61,5 +61,7 @@ ln -sfn /ai-tools/.cache/chroma "$HOME/.cache/chroma"
 # Not changelog-maintenance, which the template also installs: it answers to
 # "on sort la 1.6" with an [Unreleased] workflow, where this repository has
 # ship-version, its own scripts and a release workflow that reads its headings.
+# Non-fatal: the skill is committed, and a failure here would skip post-create.
 (cd "$(dirname "$0")/.." &&
-	npx -y skills add lalexdotcom/skills -s handoff -a claude-code -y)
+	npx -y skills add lalexdotcom/skills -s handoff -a claude-code -y) ||
+	echo "handoff skill not refreshed; the committed copy stays" >&2

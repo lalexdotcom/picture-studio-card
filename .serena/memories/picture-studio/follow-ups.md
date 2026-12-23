@@ -857,6 +857,8 @@ differs from it on purpose is below; a future port must not flatten it.
   does not have.
 - **`tokenizers<1` for MemPalace**: 1.0 breaks chromadb (chroma-core/chroma#8097)
   and nothing gets mined. The template did not have the constraint.
+- **`restore-transcript-dates.py` runs from a SessionStart hook** in
+  `.claude/settings.json`. The template ships the script without that entry.
 - **No Serena in a session?** `/tmp/serena-post-start.log`, then
   `/tmp/serena-mcp.log`. `.devcontainer/post-start.sh` is safe to re-run.
 
