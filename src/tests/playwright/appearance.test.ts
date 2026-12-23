@@ -212,7 +212,7 @@ it("gives a clickable item a pointer from the card, and never grows an image", a
   const card = await mountCard({
     type: "custom:picture-studio",
     image: "/bg.png",
-    items: [{ type: "element", config: { type: "image", image: "/a.png", size: 30 } }],
+    items: [{ type: "element", config: { type: "image", image: "/a.png", width: 30 } }],
   });
   const wrapper = wrappers(card)[0] as HTMLElement;
   const image = wrapper.firstElementChild as HTMLElement;

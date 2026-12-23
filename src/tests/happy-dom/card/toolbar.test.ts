@@ -34,6 +34,16 @@ const imageItem = {
 
 const badgeItem = { type: "badge", anchor: "auto", position: { x: 50, y: 50 }, config: {} };
 
+const stretched = {
+  ...imageItem,
+  config: { type: "image", width: 20, height: 15 },
+};
+
+const liveCamera = {
+  ...imageItem,
+  config: { type: "image", width: 20, height: 15, camera_image: "camera.x", camera_view: "live" },
+};
+
 afterEach(() => {
   document.body.replaceChildren();
 });
@@ -46,12 +56,13 @@ describe("the toolbar", () => {
     expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it("carries the anchor group and nothing else, whatever is selected", async () => {
-    for (const item of [badgeItem, imageItem]) {
-      const el = await mount(item, 0);
-      const groups = [...(el.renderRoot.querySelector(".bar")?.children ?? [])];
-      expect(groups.map((g) => g.className)).toEqual(["anchor-group"]);
-    }
+  it("offers the proportions to an image and to nothing else", async () => {
+    const parts = async (item: unknown): Promise<string[]> =>
+      [...((await mount(item, 0)).renderRoot.querySelector(".bar")?.children ?? [])].map(
+        (part) => part.className,
+      );
+    expect(await parts(badgeItem)).toEqual(["anchor-group"]);
+    expect(await parts(imageItem)).toEqual(["anchor-group", "sep", "keep-ratio"]);
   });
 
   it("emits auto when the wand is pressed", async () => {
@@ -133,6 +144,40 @@ describe("the toolbar", () => {
     await el.updateComplete;
     expect(seen).toBe("bottom-left");
     expect((el.renderRoot.querySelector("dialog") as HTMLDialogElement).open).toBe(false);
+  });
+
+  it("offers the restore button only when a height is stored", async () => {
+    expect(
+      (
+        (await mount(imageItem, 0)).renderRoot.querySelector(
+          "button.keep-ratio",
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      (
+        (await mount(stretched, 0)).renderRoot.querySelector(
+          "button.keep-ratio",
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+  });
+
+  it("does not offer it when a live camera forces the ratio", async () => {
+    const el = await mount(liveCamera, 0);
+    expect((el.renderRoot.querySelector("button.keep-ratio") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it("emits the restore request with the item's index", async () => {
+    const el = await mount(stretched, 3);
+    let seen: number | undefined;
+    el.addEventListener("keep-ratio-restore", (ev) => {
+      seen = (ev as CustomEvent<{ index: number }>).detail.index;
+    });
+    (el.renderRoot.querySelector("button.keep-ratio") as HTMLButtonElement).click();
+    expect(seen).toBe(3);
   });
 
   /**

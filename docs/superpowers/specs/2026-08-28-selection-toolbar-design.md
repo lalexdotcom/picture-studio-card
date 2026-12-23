@@ -2,10 +2,11 @@
 
 Date: 2026-08-28 · Target release: 1.6.0 (pre-release line `next`)
 
-**Amended 2026-12-23: the toolbar carries the anchor and nothing else.** The tool
-picker, its second tool, the sub-tools and the `tool()` / `setTool()` channel
-described below were removed when the distortion was abandoned; the way back to
-keep-ratio had already gone with the image's single size.
+**Amended 2026-12-23: the toolbar carries the anchor and, for an image, the way
+back to keep-ratio.** The tool picker, its second tool, the sub-tools and the
+`tool()` / `setTool()` channel described below were removed when the distortion
+was abandoned. Restoring the proportions is a button of the bar itself, behind
+the one separator left.
 
 ## Goal
 

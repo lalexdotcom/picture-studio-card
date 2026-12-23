@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 import { elementCatalog, elementLabel, stubElementConfig } from "../../../editor/element-catalog";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "../../../element-size";
-import { DEFAULT_IMAGE_SIZE } from "../../../image-size";
+import { DEFAULT_IMAGE_WIDTH } from "../../../image-box";
 
 describe("elementCatalog", () => {
   it("offers all three kinds, icon first", () => {
@@ -46,7 +46,7 @@ describe("stubElementConfig", () => {
   it("stubs an image with no source — the placeholder is what makes it selectable", () => {
     expect(stubElementConfig("image")).toEqual({
       type: "image",
-      size: DEFAULT_IMAGE_SIZE,
+      width: DEFAULT_IMAGE_WIDTH,
     });
   });
 

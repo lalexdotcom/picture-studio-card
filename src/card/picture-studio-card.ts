@@ -17,18 +17,21 @@ import {
   PROBE_TYPE,
   stubConfig,
 } from "../config";
-import { imageSizeStyle } from "../image-size";
+import { effectiveBox, type ImageBox, imageBoxStyle } from "../image-box";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
 import {
   type Anchor,
+  axisOffset,
   DEFAULT_POSITION,
   type MarkerCorner,
   markerCorner,
   type Position,
   positionStyle,
   reanchor,
+  toPercent,
+  toPx,
 } from "../position";
 
 import type {
@@ -268,7 +271,11 @@ export class PictureStudioCard extends LitElement {
       return item.config;
     },
     getWrapper: (index) => this._wrappers[index],
-    onCommit: (index, size, position) => activeEditor()?.patchSize(index, size, position),
+    onCommit: (index, box, position) => activeEditor()?.patchBox(index, box, position),
+    onStretch: (index, stretched) => {
+      const child = this._elements[index] as (HTMLElement & { stretch?: boolean }) | undefined;
+      if (child) child.stretch = stretched;
+    },
   });
 
   /**
@@ -853,6 +860,11 @@ export class PictureStudioCard extends LitElement {
         const child = this._elements[index];
         if (!child) return;
         child.setConfig(item.config as unknown as BadgeConfig);
+        // The config the gesture committed has landed, so the element derives
+        // its own fit mode again. Left in place, a stale override would outlive
+        // a later change made through the form — the element survives a config
+        // change, only its config is replaced.
+        (child as unknown as { stretch?: boolean }).stretch = undefined;
         if (this._hass) child.hass = this._hass;
 
         const probe = this._probes[index];
@@ -1140,10 +1152,10 @@ export class PictureStudioCard extends LitElement {
       // not one of a fixed set of classes, so it cannot be expressed as a
       // selector anyway.
       if (item.type === "element" && item.config.type === "image") {
-        const style = imageSizeStyle(item.config.size);
-        wrapper.style.width = style.width;
-        wrapper.style.height = "";
-        wrapper.style.maxHeight = style.maxHeight;
+        const box = imageBoxStyle(effectiveBox(item.config));
+        wrapper.style.width = box.width;
+        wrapper.style.height = box.height;
+        wrapper.style.maxHeight = box.maxHeight;
       }
     });
   }
@@ -1218,6 +1230,88 @@ export class PictureStudioCard extends LitElement {
     return rect.height > 0 ? rect.top : undefined;
   }
 
+  /**
+   * The item's coordinates re-expressed so its top-left stays put when its box
+   * changes.
+   *
+   * The same shape as `reanchor`, with the other variable moving: there the
+   * anchor changes and the size holds; here the size changes and the anchor
+   * holds. Both go through `toPx` / `toPercent`, the pair that converts between
+   * a stored coordinate and the pixel offset of the item's leading edge — and
+   * which already resolves `auto`, where the coordinate IS the translate
+   * fraction, so no edge stays put on its own and the item drifts on any size
+   * change.
+   *
+   * **Holding the top-left rather than the anchor point is deliberate**, and it
+   * is the resize gesture's rule rather than a new one: without ALT, a corner
+   * drag holds the corner opposite the grabbed one and ignores the anchor
+   * entirely (resize spec decision 4). Restoring the ratio is the same kind of
+   * change, so it answers the same way.
+   *
+   * **One forced reflow**, the price the resize gesture already pays on every
+   * pointermove in keep-ratio mode: the height a box without one resolves to is
+   * a function of the width, and only the layout engine knows it. The candidate
+   * style is written, read back, and the previous inline values restored; the
+   * commit that follows is what makes it permanent.
+   *
+   * Undefined when it cannot measure — the item is gone, or the card has not
+   * laid out — exactly as `reanchor` and `measureImageHeight` answer, and the
+   * caller then commits the box alone.
+   */
+  refit(index: number, box: ImageBox): Position | undefined {
+    const item = this._config?.items[index];
+    const wrapper = this._wrappers[index];
+    const layer = this._layer;
+    if (!item || item.type === "unknown" || !wrapper || !layer) return undefined;
+
+    const container = layer.getBoundingClientRect();
+    if (container.width === 0 || container.height === 0) return undefined;
+
+    const before = wrapper.getBoundingClientRect();
+    const anchor = item.anchor ?? "auto";
+    const leftPx = toPx(item.position.left, container.width, before.width, axisOffset(anchor, "x"));
+    const topPx = toPx(item.position.top, container.height, before.height, axisOffset(anchor, "y"));
+
+    const style = imageBoxStyle(box);
+    const saved = {
+      width: wrapper.style.width,
+      height: wrapper.style.height,
+      maxHeight: wrapper.style.maxHeight,
+    };
+    wrapper.style.width = style.width;
+    wrapper.style.height = style.height;
+    wrapper.style.maxHeight = style.maxHeight;
+    const after = wrapper.getBoundingClientRect();
+    wrapper.style.width = saved.width;
+    wrapper.style.height = saved.height;
+    wrapper.style.maxHeight = saved.maxHeight;
+    if (after.width === 0 || after.height === 0) return undefined;
+
+    // Only the axis whose size actually moved is rewritten. The round trip
+    // through toPx/toPercent rounds to two decimals, so recomputing an axis
+    // that did not change would nudge a coordinate the user chose, for nothing.
+    return {
+      left:
+        after.width === before.width
+          ? item.position.left
+          : toPercent(leftPx, container.width, after.width, axisOffset(anchor, "x")),
+      top:
+        after.height === before.height
+          ? item.position.top
+          : toPercent(topPx, container.height, after.height, axisOffset(anchor, "y")),
+    };
+  }
+
+  measureImageHeight(index: number): number | undefined {
+    const wrapper = this._wrappers[index];
+    const layer = this._layer;
+    if (!wrapper || !layer) return undefined;
+    const layerRect = layer.getBoundingClientRect();
+    if (layerRect.height === 0) return undefined;
+    const wrapperRect = wrapper.getBoundingClientRect();
+    return Math.round((wrapperRect.height / layerRect.height) * 10000) / 100;
+  }
+
   protected render() {
     if (!this._config) return nothing;
 
@@ -1245,6 +1339,27 @@ export class PictureStudioCard extends LitElement {
                     const index = this.selected;
                     if (index === undefined) return;
                     activeEditor()?.patchAnchor(index, ev.detail.anchor);
+                  }}
+                  @keep-ratio-restore=${(ev: CustomEvent<{ index: number }>) => {
+                    const item = this._config?.items[ev.detail.index];
+                    if (item?.type !== "element" || item.config.type !== "image") return;
+                    // The key is never constructed, rather than constructed and
+                    // deleted: its presence IS the mode, and `"height" in config`
+                    // is what every reader asks. The width can be read straight
+                    // off the config because `normalizeImageBox` already ran on
+                    // it at load — config.ts spreads it into every image element.
+                    const box: ImageBox = { width: item.config.width };
+                    // Dropping the height changes it, so the item would move
+                    // under any anchor whose vertical offset is not zero — and
+                    // under `auto` it moves whatever the coordinate is. `refit`
+                    // holds the top-left, and box and position travel in one
+                    // write for the reason `patchBox` states: two commits would
+                    // render the new box against the old coordinates for a frame.
+                    activeEditor()?.patchBox(
+                      ev.detail.index,
+                      box,
+                      this.refit(ev.detail.index, box),
+                    );
                   }}
                 ></picture-studio-toolbar>
               `
@@ -1556,7 +1671,7 @@ export class PictureStudioCard extends LitElement {
     /* Everything the tool mounts is placed from the four numbers it writes on
        the layer, so the stylesheet keeps every distance the chrome is made of
        and TypeScript holds none of them. An overridden --psc-handle-size or
-       ring width still moves all four handles and the frame together. */
+       ring width still moves every handle and the frame together. */
     .handles .handle {
       position: absolute;
       --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
@@ -1570,10 +1685,12 @@ export class PictureStudioCard extends LitElement {
       pointer-events: auto;
     }
     .handles .handle-top-left,
+    .handles .handle-left,
     .handles .handle-bottom-left {
       left: calc(var(--item-x) * 1px + var(--psc-handle-outset));
     }
     .handles .handle-top-right,
+    .handles .handle-right,
     .handles .handle-bottom-right {
       /* The right edge uses ring-centre with a positive sign: the handle must
          stick out to the right just as the left-edge handle sticks out to the
@@ -1582,13 +1699,29 @@ export class PictureStudioCard extends LitElement {
       left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
     }
     .handles .handle-top-left,
+    .handles .handle-top,
     .handles .handle-top-right {
       top: calc(var(--item-y) * 1px + var(--psc-handle-outset));
     }
     .handles .handle-bottom-left,
+    .handles .handle-bottom,
     .handles .handle-bottom-right {
       /* Same reasoning as the right-edge rule above, for the bottom edge. */
       top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+    }
+    /* A side handle is the same square as a corner — decided over a longer pill
+       shape, so that eight handles read as one family. It sits on the frame
+       like the corners across its own axis, and at the middle of the edge
+       along the other. */
+    .handles .handle-top,
+    .handles .handle-bottom {
+      left: calc((var(--item-x) + var(--item-w) / 2) * 1px - var(--psc-handle-size, 10px) / 2);
+      cursor: ns-resize;
+    }
+    .handles .handle-left,
+    .handles .handle-right {
+      top: calc((var(--item-y) + var(--item-h) / 2) * 1px - var(--psc-handle-size, 10px) / 2);
+      cursor: ew-resize;
     }
     .handles .handle-top-left,
     .handles .handle-bottom-right {

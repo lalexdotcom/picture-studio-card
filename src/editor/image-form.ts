@@ -1,6 +1,7 @@
 import { html } from "lit";
 import type { ImageElementConfig } from "../config";
 import { defaultActionName, IMAGE_KIND } from "../element-kinds";
+import { ratioIsForced } from "../image-box";
 import { localizeOwn } from "../strings";
 import type { KindForm, KindFormContext } from "./element-form";
 import {
@@ -12,6 +13,16 @@ import {
   PICTURE_ENTITY,
 } from "./form-schemas";
 import { PLACEMENT_ICON } from "./icons";
+
+/**
+ * The checkbox is derived from `height === undefined` and is never stored: a
+ * boolean beside a height would be two sources for one fact.
+ *
+ * It is also scaffolding. At sub-project 2 keep-ratio becomes the constrained
+ * default of the corner handle and this field disappears — the config does not
+ * change when it does, which is the argument that the config was right.
+ */
+export const KEEP_RATIO = "keep_ratio";
 
 const NO_ASPECT_RATIO = { aspectRatio: false } as const;
 
@@ -50,6 +61,17 @@ const imageInteractionsSchema = (): unknown[] => [
   },
 ];
 
+/**
+ * The height to write when the box is freed, measured rather than invented.
+ *
+ * The measured value comes from the card preview via the editor; the fallback
+ * to `config.width` gives a square box when no preview is available — no
+ * preview to measure means we hand the user a value they can already see and
+ * change, and a square box is the least surprising starting point.
+ */
+const freedHeight = (measured: number | undefined, config: ImageElementConfig): number =>
+  typeof measured === "number" && measured > 0 ? measured : config.width;
+
 export const imageForm: KindForm<ImageElementConfig> = {
   toFormData(config: ImageElementConfig): Record<string, unknown> {
     return {
@@ -61,7 +83,9 @@ export const imageForm: KindForm<ImageElementConfig> = {
       ...(config.dark_mode_filter !== undefined
         ? { dark_mode_filter: config.dark_mode_filter }
         : {}),
-      size: config.size,
+      width: config.width,
+      ...(config.height !== undefined ? { height: config.height } : {}),
+      [KEEP_RATIO]: config.height === undefined,
       ...(config.tap_action !== undefined ? { tap_action: config.tap_action } : {}),
       ...(config.hold_action !== undefined ? { hold_action: config.hold_action } : {}),
       ...(config.double_tap_action !== undefined
@@ -71,16 +95,17 @@ export const imageForm: KindForm<ImageElementConfig> = {
   },
 
   fromFormData(config: ImageElementConfig, data: Record<string, unknown>): ImageElementConfig {
-    const fields = data;
+    const { [KEEP_RATIO]: keep, height, __measuredHeight, ...fields } = data;
     const next = mergeBackground(config, fields, NO_ASPECT_RATIO);
-    const size = typeof fields.size === "number" && fields.size > 0 ? fields.size : config.size;
+    const width =
+      typeof fields.width === "number" && fields.width > 0 ? fields.width : config.width;
 
     // mergeBackground / sectionMerge writes only the keys the background schema
     // rendered. Every other field the form collected — entity, filter,
     // state_image, tap_action, etc. — passes through `fields` without being
     // applied, silently. Apply them here so edits to the Entity, Filters, and
     // Interactions sections reach the config.
-    const bgOwned = new Set(["image", "dark_mode_image", PICTURE_ENTITY, "camera_view", "size"]);
+    const bgOwned = new Set(["image", "dark_mode_image", PICTURE_ENTITY, "camera_view", "width"]);
     const out = next as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(fields)) {
       if (bgOwned.has(k)) continue;
@@ -88,34 +113,48 @@ export const imageForm: KindForm<ImageElementConfig> = {
       else out[k] = v;
     }
 
-    return { ...out, size } as ImageElementConfig;
+    // A forced ratio must not be persisted. The checkbox reads as ticked and is
+    // disabled while a live camera is chosen, so every other field in that same
+    // ha-form emits `keep_ratio: true` alongside itself — and acting on it would
+    // delete a height the user typed the moment they nudged the width. The
+    // height stays exactly as it is until the camera view leaves Live.
+    if (ratioIsForced(next)) return { ...out, width } as ImageElementConfig;
+
+    if (keep === true) {
+      delete out.height;
+      return { ...out, width } as ImageElementConfig;
+    }
+    const chosen =
+      typeof height === "number" && height > 0
+        ? height
+        : freedHeight(typeof __measuredHeight === "number" ? __measuredHeight : undefined, config);
+    return { ...out, width, height: chosen } as ImageElementConfig;
   },
 
   render(ctx: KindFormContext<ImageElementConfig>): unknown {
     const { element, hass, data, label, helper, valueChanged, anchor } = ctx;
+    // A live camera keeps its own proportions whatever the config asks for, so
+    // the checkbox reads as ticked and is disabled: a control that cannot act
+    // says so before the click, not after it. The height itself is untouched —
+    // `fromFormData` refuses to write it while this holds — so leaving Live
+    // gives the user their value back.
+    const forced = ratioIsForced(element);
+    const keepRatio = forced || data[KEEP_RATIO] !== false;
 
-    // A percentage of the background's width is a value you feel rather than
-    // type, so the size field is a slider (no mode: "box"), following the
-    // shape used for size_ratio in element-size-form.ts.
-    //
-    // The slider is capped at 100, but normalizeImageSize deliberately does
-    // NOT clamp: a stored size above 100 still renders and round-trips, because
-    // clamping on the way out would rewrite the YAML of someone who wanted an
-    // image that overflows its background. A value above 100 in storage is
-    // accepted; the slider sits at its maximum while the text field beside it
-    // shows the real value, which contradicts itself but loses nothing.
-    //
-    // Read out of HA frontend build 20260729.6, so it does not have to be
-    // reasoned about again: the slider dispatches `change` from five places,
-    // every one a pointer-drag stop callback or the key handler, and from no
-    // lifecycle hook. `ha-selector-number` wires its handler to that event
-    // alone, so merely opening the form dispatches nothing, `fromFormData` is
-    // never called, and a stored 150 survives untouched.
-    const sizeSchema = [
+    const boxSchema = [
       {
-        name: "size",
-        selector: { number: { min: 1, max: 100, step: 0.5, unit_of_measurement: "%" } },
+        name: "width",
+        selector: { number: { min: 1, mode: "box", step: 0.5, unit_of_measurement: "%" } },
       },
+      { name: KEEP_RATIO, selector: { boolean: {} }, ...(forced ? { disabled: true } : {}) },
+      ...(keepRatio
+        ? []
+        : [
+            {
+              name: "height",
+              selector: { number: { min: 1, mode: "box", step: 0.5, unit_of_measurement: "%" } },
+            },
+          ]),
     ];
 
     return html`
@@ -143,6 +182,14 @@ export const imageForm: KindForm<ImageElementConfig> = {
             .schema=${backgroundSchema(hass.localize, element, { aspectRatio: false })}
             .computeLabel=${label}
             .computeHelper=${helper}
+            .warning=${
+              // ha-form's own per-field channel: it renders an ha-alert at the
+              // field, in Home Assistant's styling and margins. Keyed by field
+              // name, like `error`. Verified against frontend build 20260729.6,
+              // where _computeWarning returns the raw value when no
+              // computeWarning is supplied — so the text can be passed directly.
+              forced ? { camera_view: localizeOwn(hass, "live_camera_ratio") } : undefined
+            }
             @value-changed=${valueChanged}
           ></ha-form>
         </div>
@@ -163,10 +210,16 @@ export const imageForm: KindForm<ImageElementConfig> = {
         <div class="content">
           <ha-form
             .hass=${hass}
-            .data=${data}
-            .schema=${sizeSchema}
+            .data=${forced ? { ...data, [KEEP_RATIO]: true } : data}
+            .schema=${boxSchema}
             .computeLabel=${label}
-            .computeHelper=${helper}
+            .computeHelper=${(field: { name: string }) =>
+              // The checkbox's legend, on the checkbox: it is disabled and
+              // ticked, and this is what says why without the reader having to
+              // connect it to the warning three sections above.
+              forced && field.name === KEEP_RATIO
+                ? localizeOwn(hass, "keep_ratio_forced")
+                : helper(field)}
             @value-changed=${valueChanged}
           ></ha-form>
           <div class="separator"></div>

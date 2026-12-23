@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing } from "lit";
 import type { PictureItem } from "../config";
+import { ratioIsForced } from "../image-box";
 import { ANCHOR_OFFSETS, type Anchor } from "../position";
 import { localizeOwn } from "../strings";
 import type { HomeAssistant } from "../types";
@@ -47,6 +48,35 @@ export class PictureStudioToolbar extends LitElement {
   declare item?: PictureItem;
   declare index?: number;
 
+  /** The proportions are an image's alone: nothing else has a box to stretch. */
+  private get _isImage(): boolean {
+    const item = this.item;
+    return item?.type === "element" && item.config.type === "image";
+  }
+
+  /**
+   * A stored height is what keep-ratio is not, so it is what there is to undo.
+   * Under a forced ratio there is nothing to restore: the height is already
+   * dormant, and the item is in keep-ratio whatever the config says.
+   */
+  private get _canRestoreRatio(): boolean {
+    const item = this.item;
+    if (item?.type !== "element" || item.config.type !== "image") return false;
+    return "height" in item.config && !ratioIsForced(item.config);
+  }
+
+  private _emitRestore = (): void => {
+    const index = this.index;
+    if (index === undefined) return;
+    this.dispatchEvent(
+      new CustomEvent("keep-ratio-restore", {
+        detail: { index },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  };
+
   private get _disabled(): boolean {
     return this.item === undefined || this.index === undefined || this.item.type === "unknown";
   }
@@ -55,6 +85,22 @@ export class PictureStudioToolbar extends LitElement {
     return html`
       <div class="bar">
         <div class="anchor-group">${this._renderAnchorGroup()}</div>
+        ${
+          this._isImage
+            ? html`
+                <hr class="sep" />
+                <button
+                  type="button"
+                  class="keep-ratio"
+                  ?disabled=${!this._canRestoreRatio}
+                  title=${localizeOwn(this.hass, "keep_ratio_restore")}
+                  @click=${this._emitRestore}
+                >
+                  <ha-icon icon="mdi:lock-reset"></ha-icon>
+                </button>
+              `
+            : nothing
+        }
         ${buildStamp() ? html`<span class="stamp" title="build">${buildStamp()}</span>` : nothing}
       </div>
       <dialog
@@ -162,7 +208,10 @@ export class PictureStudioToolbar extends LitElement {
          bar    = button + 2×bar-padding
        Written as calc() rather than as a comment, because the previous version
        stated the algebra in prose and asked the next reader to preserve it by
-       hand. A bar whose height is derived cannot drift from its buttons.
+       hand. A bar whose height is derived cannot drift from its buttons, and
+       that is what stops the picture jumping vertically when a badge selection
+       (anchor group alone) becomes an image selection (separator + button) at
+       the exact moment the user is aiming at something.
        At the defaults: 18 + 2 + 2 = 22px buttons, 22 + 8 = 30px bar.
        Touch target: far below HA's 48px guideline, deliberately. This is editor
        chrome in the dialog preview, where the gesture that matters is dragging
@@ -262,6 +311,16 @@ export class PictureStudioToolbar extends LitElement {
       width: var(--psc-toolbar-icon-size, 18px);
       height: var(--psc-toolbar-icon-size, 18px);
       --mdc-icon-size: var(--psc-toolbar-icon-size, 18px);
+    }
+    /* The separator is a full-height hairline ruled between the anchor group and
+       the proportions. It uses the same token chain as the anchor-input grid
+       border, so the two elements stay visually consistent across themes. */
+    .sep {
+      align-self: stretch;
+      border: none;
+      border-left: 1px solid
+        var(--ha-switch-border-color, var(--ha-color-border-neutral-normal, var(--divider-color)));
+      margin: 0;
     }
     /* The miniature is a 3×3 grid occupying exactly the box an icon would, so
        the two buttons of the anchor group are the same size whatever is in them.

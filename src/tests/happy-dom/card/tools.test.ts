@@ -34,7 +34,7 @@ function makeBaseFixtures() {
     getSurface: () => surface,
     getAnchor: () => "top-left",
     getPosition: () => ({ left: 10, top: 10 }),
-    getConfig: (index) => (index === 0 || index === 1 ? { size: 20 } : undefined),
+    getConfig: (index) => (index === 0 || index === 1 ? { width: 20 } : undefined),
     getWrapper: (index) => (index === 0 ? wrapperA : index === 1 ? wrapperB : undefined),
     onCommit: () => {},
   };
@@ -68,7 +68,16 @@ describe("createResizeTool", () => {
     const grips = [...layer.querySelectorAll(".handle")].map(
       (n) => (n as HTMLElement).dataset.grip,
     );
-    expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
+    expect(grips).toEqual([
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+      "top",
+      "right",
+      "bottom",
+      "left",
+    ]);
     expect(layer.querySelector("svg.frame")).toBeTruthy();
   });
 
@@ -158,15 +167,40 @@ describe("createResizeTool", () => {
     expect(tool.hit(wrapperA)).toBeUndefined();
   });
 
-  it("mounts four handles on an image, whatever its camera view", () => {
-    const { wrapperA: wa, options: opts, layer: l, root: r } = makeBaseFixtures();
+  it("mounts the corners alone when the ratio is forced", () => {
+    // A live camera cannot be stretched, so a side handle would be a control that
+    // cannot act — a claim the item does not honour.
     const tool = createResizeTool({
-      ...opts,
-      getConfig: () => ({ size: 30, camera_image: "camera.a", camera_view: "live" }),
+      ...options,
+      getConfig: () => ({ width: 20, camera_image: "camera.front", camera_view: "live" as const }),
     });
-    tool.attach(r, l);
-    tool.render({ element: wa, index: 0 });
-    const grips = [...l.querySelectorAll(".handle")].map((n) => (n as HTMLElement).dataset.grip);
+    tool.attach(root, layer);
+    tool.render({ element: wrapperA, index: 0 });
+    const grips = [...layer.querySelectorAll(".handle")].map(
+      (n) => (n as HTMLElement).dataset.grip,
+    );
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
+  });
+
+  it("remounts when the same item stops forcing its ratio", () => {
+    // `render` short-circuits on an unchanged item, so the set of grips has to
+    // be part of what it compares — otherwise leaving Live never brings the side
+    // handles back.
+    let live = true;
+    const tool = createResizeTool({
+      ...options,
+      getConfig: () =>
+        live
+          ? { width: 20, camera_image: "camera.front", camera_view: "live" as const }
+          : { width: 20 },
+    });
+    tool.attach(root, layer);
+    tool.render({ element: wrapperA, index: 0 });
+    expect(layer.querySelectorAll(".handle")).toHaveLength(4);
+
+    live = false;
+    tool.render({ element: wrapperA, index: 0 });
+    expect(layer.querySelectorAll(".handle")).toHaveLength(8);
+    expect(layer.querySelectorAll(".frame")).toHaveLength(1);
   });
 });

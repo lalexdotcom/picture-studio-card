@@ -1,3 +1,4 @@
+import type { ImageBox } from "./image-box";
 import type { Anchor, Position } from "./position";
 
 /**
@@ -28,11 +29,14 @@ export type SelectOrigin = "list" | "picture";
 export interface EditorChannel {
   patchPosition(index: number, position: Position): void;
   /**
-   * An image element's size, and — when the gesture moved it — its position, in
+   * An image element's box, and — when the gesture moved it — its position, in
    * **one** write. `patchAnchor`'s comment says why two would not do: they would
-   * render the new size against the old coordinates for a frame.
+   * render the new box against the old coordinates for a frame.
+   *
+   * `box` carries `height` by its presence. Omitting the key is what keep-ratio
+   * *is*, so this must never write `height: undefined`.
    */
-  patchSize(index: number, size: number, position?: Position): void;
+  patchBox(index: number, box: ImageBox, position?: Position): void;
   patchAnchor(index: number, anchor: Anchor): void;
   /**
    * Open a badge's own form, the same way the pencil in the list does, or clear
@@ -87,6 +91,24 @@ export interface CardChannel {
    * that was wrong by 838px.
    */
   viewportTop(): number | undefined;
+  /**
+   * The item's wrapper height as a percentage of the layer's height, rounded
+   * to two decimal places. Undefined when it cannot measure — no wrapper, or a
+   * zero-height layer — exactly as `reanchor` and `viewportTop` do.
+   */
+  measureImageHeight(index: number): number | undefined;
+  /**
+   * The item's coordinates re-expressed so that `box` does not move its
+   * top-left, for an edit that changed the drawn box without asking for that
+   * size — see `mustHoldTopLeft`. Undefined when it cannot measure, exactly as
+   * `reanchor` and `measureImageHeight` answer, and the caller then keeps the
+   * coordinates it has.
+   *
+   * The box is the **effective** one, what `effectiveBox` draws rather than
+   * what the config stores: a live camera's height is dropped for rendering
+   * only, which is precisely the case this exists for.
+   */
+  refit(index: number, box: ImageBox): Position | undefined;
 }
 
 const editors = new Set<EditorChannel>();

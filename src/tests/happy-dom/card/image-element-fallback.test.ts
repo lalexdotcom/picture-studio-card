@@ -35,10 +35,10 @@ afterEach(() => {
 
 describe("rendering — fallback paths (no hui-image in registry)", () => {
   test("sourceless: a placeholder while editing, nothing at all otherwise", async () => {
-    const editing = await mount({ type: "image", size: 40 }, hass(), true);
+    const editing = await mount({ type: "image", width: 40 }, hass(), true);
     expect(editing.renderRoot.querySelector(".placeholder")).toBeTruthy();
 
-    const viewing = await mount({ type: "image", size: 40 }, hass(), false);
+    const viewing = await mount({ type: "image", width: 40 }, hass(), false);
     expect(viewing.renderRoot.querySelector(".placeholder")).toBeNull();
     expect(viewing.renderRoot.querySelector("hui-image")).toBeNull();
   });
@@ -47,7 +47,7 @@ describe("rendering — fallback paths (no hui-image in registry)", () => {
     // This assertion is the registry-isolation guarantee: the stub defined in
     // image-element.test.ts must not bleed into this file's registry.
     expect(customElements.get("hui-image")).toBeUndefined();
-    const el = await mount({ type: "image", size: 40, image: "/a.png" }, hass(), true);
+    const el = await mount({ type: "image", width: 40, image: "/a.png" }, hass(), true);
     expect(el.renderRoot.querySelector(".placeholder")).toBeTruthy();
   });
 });
