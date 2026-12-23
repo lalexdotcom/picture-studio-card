@@ -8,15 +8,13 @@ conversation happened — which breaks sorting, `find -mtime`, and any judgement
 session's age.
 
 The real date is inside the file: every message record carries an ISO `timestamp`, and the
-log is append-only, so the LAST timestamp is the conversation's last activity. This hook
-re-derives it and resets the mtime.
+newest one is the conversation's last activity. This hook re-derives it and resets the
+mtime, leaving the atime alone. Only the last 64 KiB of each transcript is scanned, so a
+full pass costs a few MB at most: no cache.
 
-Cost control: a full parse of every transcript would read hundreds of MB at each session
-start. Instead each file is stat'ed, and only files whose (size, mtime) differ from what the
-cache recorded are opened — and then only their last 64 KiB is scanned by regex. Steady state
-is one stat per transcript.
-
-Never fails a session: every error path exits 0.
+Every correction and every error goes to restore-transcript-dates.log in the Claude config
+directory; the hook's stdout is not free for it, since Claude Code reads the systemMessage
+there. Never fails a session: every error path exits 0.
 """
 
 import datetime
@@ -25,6 +23,7 @@ import os
 import re
 import sys
 import time
+import traceback
 
 TAIL_BYTES = 64 * 1024
 TOLERANCE_SECONDS = 3600  # a bulk rewrite drifts by days; an hour of slack costs nothing
@@ -32,39 +31,41 @@ LIVE_GRACE_SECONDS = 60  # a file written this recently is probably still being 
 TIMESTAMP = re.compile(rb'"timestamp":"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)"')
 
 
-def last_timestamp(path, size):
-    """The last ISO timestamp in the file, as epoch seconds, or None."""
+def iso(epoch):
+    return datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def log(config_dir, lines):
     try:
-        with open(path, "rb") as handle:
-            if size > TAIL_BYTES:
-                handle.seek(-TAIL_BYTES, os.SEEK_END)
-            chunk = handle.read()
-            found = TIMESTAMP.findall(chunk)
-            if not found and size > TAIL_BYTES:
-                # A transcript whose tail carries no timestamped record — read it whole.
-                handle.seek(0)
-                found = TIMESTAMP.findall(handle.read())
+        with open(os.path.join(config_dir, "restore-transcript-dates.log"), "a") as handle:
+            for line in lines:
+                handle.write(f"{iso(time.time())} {line}\n")
     except OSError:
-        return None
+        pass
+
+
+def last_timestamp(path, size):
+    """The newest ISO timestamp in the file, as epoch seconds, or None."""
+    with open(path, "rb") as handle:
+        if size > TAIL_BYTES:
+            handle.seek(-TAIL_BYTES, os.SEEK_END)
+        found = TIMESTAMP.findall(handle.read())
+        if not found and size > TAIL_BYTES:
+            # A transcript whose tail carries no timestamped record — read it whole.
+            handle.seek(0)
+            found = TIMESTAMP.findall(handle.read())
     if not found:
         return None
-    try:
-        # Parsed as explicit UTC, never through local time: time.mktime would read the
-        # stamp in whatever TZ the container happens to carry, and its DST offset too.
-        naive = datetime.datetime.strptime(found[-1].decode()[:19], "%Y-%m-%dT%H:%M:%S")
-        return naive.replace(tzinfo=datetime.timezone.utc).timestamp()
-    except ValueError:
-        return None
+    # Parsed as explicit UTC, never through local time: time.mktime would read the stamp in
+    # whatever TZ the container happens to carry, and its DST offset too.
+    naive = datetime.datetime.strptime(max(found).decode()[:19], "%Y-%m-%dT%H:%M:%S")
+    return naive.replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
-def main():
-    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
-    if not config_dir:
-        # Deliberately NO fallback to ~/.claude: this devcontainer keeps the config under
-        # /ai-tools, and guessing the wrong tree would silently do nothing at best.
-        return
+def main(config_dir):
     projects = os.path.join(config_dir, "projects")
     if not os.path.isdir(projects):
+        log(config_dir, [f"no transcripts directory at {projects}"])
         return
 
     try:
@@ -73,16 +74,9 @@ def main():
         payload = {}
     live_session = payload.get("session_id") or ""
 
-    cache_path = os.path.join(config_dir, ".transcript-dates-cache.json")
-    try:
-        with open(cache_path) as handle:
-            cache = json.load(handle)
-    except Exception:
-        cache = {}
-
     now = time.time()
-    fixed = 0
-    seen = {}
+    lines = []
+    fixed = failed = 0
 
     for root, _dirs, files in os.walk(projects):
         for name in files:
@@ -93,48 +87,44 @@ def main():
             path = os.path.join(root, name)
             try:
                 info = os.stat(path)
-            except OSError:
+                age = now - info.st_mtime
+                # Only a file touched in the recent PAST may still be being appended to. The
+                # bug this hook exists for pushes mtimes into the FUTURE, where `age` goes
+                # negative — an unguarded `age < GRACE` skipped exactly those files.
+                if 0 <= age < LIVE_GRACE_SECONDS:
+                    continue
+                real = last_timestamp(path, info.st_size)
+                if real is None or abs(real - info.st_mtime) <= TOLERANCE_SECONDS:
+                    continue
+                os.utime(path, (info.st_atime, real))
+            except FileNotFoundError:
+                continue  # deleted since the walk listed it
+            except Exception as error:
+                failed += 1
+                lines.append(f"failed {path}: {error!r}")
                 continue
-            age = now - info.st_mtime
-            # Only a file touched in the recent PAST may still be being appended to. The
-            # bug this hook exists for pushes mtimes into the FUTURE, where `age` goes
-            # negative — an unguarded `age < GRACE` skipped exactly those files.
-            if 0 <= age < LIVE_GRACE_SECONDS:
-                continue
+            fixed += 1
+            lines.append(f"fixed  {path}: {iso(info.st_mtime)} -> {iso(real)}")
 
-            fingerprint = f"{info.st_size}:{info.st_mtime_ns}"
-            if cache.get(path) == fingerprint:
-                seen[path] = fingerprint
-                continue
-
-            real = last_timestamp(path, info.st_size)
-            if real is None:
-                seen[path] = fingerprint
-                continue
-            if abs(real - info.st_mtime) <= TOLERANCE_SECONDS:
-                seen[path] = fingerprint
-                continue
-
-            try:
-                os.utime(path, (real, real))
-                fixed += 1
-                seen[path] = f"{info.st_size}:{os.stat(path).st_mtime_ns}"
-            except OSError:
-                seen[path] = fingerprint
-
-    try:
-        with open(cache_path, "w") as handle:
-            json.dump(seen, handle)
-    except OSError:
-        pass
-
+    log(config_dir, lines)
+    messages = []
     if fixed:
-        print(json.dumps({"systemMessage": f"Restored the real date of {fixed} transcript file(s)."}))
+        messages.append(f"Restored the real date of {fixed} transcript file(s).")
+    if failed:
+        messages.append(f"Could not check {failed} transcript file(s): see restore-transcript-dates.log.")
+    if messages:
+        print(json.dumps({"systemMessage": " ".join(messages)}))
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception:
-        # A hook must never be why a session fails to start.
-        pass
+    # No fallback to ~/.claude: the container sets CLAUDE_CONFIG_DIR, and on a host, where
+    # the scaffold's own settings.json runs this hook too, the host's transcripts are not
+    # ours to rewrite.
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    if config:
+        try:
+            main(config)
+        except Exception:
+            # A hook must never be why a session fails to start.
+            log(config, ["crashed:", *traceback.format_exc().splitlines()])
+            print(json.dumps({"systemMessage": "restore-transcript-dates crashed: see its log."}))
