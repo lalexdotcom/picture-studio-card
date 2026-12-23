@@ -5,12 +5,6 @@ set -euo pipefail
 # remoteEnv does not reach lifecycle scripts (see devcontainer.json).
 export PATH="$HOME/.local/bin:$PATH"
 
-# There is no top-level `serena index` and no `--project-root` flag. When it
-# creates .serena/project.yml, `project index` asks about each extra language it
-# detects; the n's decline them. A bare `yes n` would die of SIGPIPE, which
-# pipefail turns into a failure.
-printf 'n\n%.0s' {1..100} | serena project index "$PWD"
-
 # Hooks are not versioned by git and not shared by a clone, so the repository
 # keeps them in `.githooks/` and points git at them here. See that directory for
 # what they guard and what they cannot.
@@ -29,3 +23,14 @@ pnpm install
 # would fetch Playwright's latest and download browsers the pinned runtime
 # cannot launch. https://rstest.rs/guide/browser-mode
 pnpm exec playwright install --with-deps chromium
+
+# After pnpm install: typescript_tsgo runs the project's own tsc.
+# There is no top-level `serena index` and no `--project-root` flag. When it
+# creates .serena/project.yml, `project index` asks about each extra language it
+# detects; the n's decline them. A bare `yes n` would die of SIGPIPE, which
+# pipefail turns into a failure.
+printf 'n\n%.0s' {1..100} | serena project index "$PWD"
+
+# --auto-mine fills the palace (--yes alone still prompts, and a closed stdin
+# declines); re-runs skip files already mined. --no-llm: no Ollama here.
+mempalace init --yes --auto-mine --no-llm "$PWD"

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "handoff": {
+      "commit": "bfb4f55ab368c849e9810d999ef0cc705005844a",
+      "computedHash": "b2af4862267dbecf6f0978080ff0fafa61b6af075caf12d54815e4f96463e9fa",
+      "skillPath": "skills/handoff/SKILL.md",
+      "source": "lalexdotcom/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
