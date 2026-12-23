@@ -20,3 +20,16 @@ captures/
 # they are visible in the editor and survive a shell. Never committed: a spike's
 # output is an answer, and the answer belongs in a spec or a commit message.
 .scratchpad/
+
+# Per-project files `mempalace init` regenerates on every container build. Listed
+# here so init finds them and does not append its own block to this file.
+mempalace.yaml
+entities.json
+
+# Permission grants Claude Code writes as you approve them: machine-specific.
+.claude/settings.local.json
+
+# Agent state mounted at /ai-tools: Serena, MemPalace and Claude transcripts and
+# memory. Their only copy: `git clean -fdx` would delete them. The Claude
+# credentials are not here, they live in a Docker volume.
+.devcontainer/.ai-tools/

@@ -40,6 +40,12 @@
 					{
 						"type": "command",
 						"command": "serena-hooks activate --client=claude-code"
+					},
+					{
+						"type": "command",
+						"command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/scripts/restore-transcript-dates.py\"",
+						"timeout": 30,
+						"statusMessage": "Restoring conversation dates"
 					}
 				]
 			}

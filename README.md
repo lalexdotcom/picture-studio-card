@@ -496,7 +496,7 @@ The container mounts `dist/` into Home Assistant's `/config/www/picture-studio-c
 http://localhost:8123/local/picture-studio-card/picture-studio.js
 ```
 
-Port 8123 is forwarded by the devcontainer (`forwardPorts`). If it is not forwarded automatically, forward it manually from the Ports panel.
+Port 8123 is published by the devcontainer (`appPort`), so Home Assistant also answers from other devices on your network, a phone included.
 
 ### Register the Lovelace resource (one-time manual step)
 
