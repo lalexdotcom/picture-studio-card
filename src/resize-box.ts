@@ -21,14 +21,7 @@ import { type AxisBounds, OPEN_BOUNDS } from "./position";
 /** Which corner the pointer grabbed. */
 /** Which handle the pointer grabbed: a corner, or the midpoint of an edge. */
 export type Grip =
-  | "top-left"
-  | "top"
-  | "top-right"
-  | "left"
-  | "right"
-  | "bottom-left"
-  | "bottom"
-  | "bottom-right";
+  "top-left" | "top" | "top-right" | "left" | "right" | "bottom-left" | "bottom" | "bottom-right";
 
 /**
  * The smallest box a gesture may produce, in pixels.
