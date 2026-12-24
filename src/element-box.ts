@@ -26,6 +26,12 @@ export interface ElementBox {
 export const DEFAULT_IMAGE_WIDTH = 20;
 
 /**
+ * A hotspot's box. Both numbers, unlike an image: it draws nothing, so there is
+ * no natural ratio for an absent height to follow.
+ */
+export const DEFAULT_HOTSPOT_BOX = { width: 25, height: 25 } as const;
+
+/**
  * Neither number is bounded above, and that is the rule positions already
  * follow: `parsePercent` does not clamp, because clamping on the way out would
  * put an overflowing item back and rewrite the user's YAML.

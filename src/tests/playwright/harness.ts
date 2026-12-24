@@ -1,10 +1,11 @@
 import { expect } from "@rstest/core";
 import { notifyEditors, registerEditor } from "../../broker";
+import { PictureStudioHotspot } from "../../card/hotspot-element";
 import { PictureStudioImage } from "../../card/image-element";
 import { PictureStudioCard } from "../../card/picture-studio-card";
 import { PictureStudioStateIcon } from "../../card/state-icon-element";
 import { PictureStudioStateLabel } from "../../card/state-label-element";
-import { CARD_TAG, ICON_TAG, IMAGE_TAG, LABEL_TAG } from "../../config";
+import { CARD_TAG, HOTSPOT_TAG, ICON_TAG, IMAGE_TAG, LABEL_TAG } from "../../config";
 import type { BoxGeometry } from "../../element-geometry";
 import type { Anchor, Position } from "../../position";
 
@@ -200,6 +201,7 @@ export const installHelpers = (): void => {
   define("ha-card", StubHaCard);
   define(CARD_TAG, PictureStudioCard);
   define(IMAGE_TAG, PictureStudioImage);
+  define(HOTSPOT_TAG, PictureStudioHotspot);
   define(ICON_TAG, PictureStudioStateIcon);
   define(LABEL_TAG, PictureStudioStateLabel);
   (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => ({

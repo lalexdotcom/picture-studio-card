@@ -1,4 +1,5 @@
 import { PictureStudioHeading } from "./card/card-heading";
+import { PictureStudioHotspot } from "./card/hotspot-element";
 import { PictureStudioImage } from "./card/image-element";
 import { PictureStudioCard } from "./card/picture-studio-card";
 import { PictureStudioStateIcon } from "./card/state-icon-element";
@@ -13,6 +14,7 @@ import {
   FORM_TAG,
   HEADING_SECTION_TAG,
   HEADING_TAG,
+  HOTSPOT_TAG,
   ICON_TAG,
   IMAGE_TAG,
   LABEL_TAG,
@@ -68,6 +70,7 @@ if (!customElements.get(TOOLBAR_TAG)) {
 
 if (!customElements.get(ICON_TAG)) customElements.define(ICON_TAG, PictureStudioStateIcon);
 if (!customElements.get(IMAGE_TAG)) customElements.define(IMAGE_TAG, PictureStudioImage);
+if (!customElements.get(HOTSPOT_TAG)) customElements.define(HOTSPOT_TAG, PictureStudioHotspot);
 if (!customElements.get(LABEL_TAG)) customElements.define(LABEL_TAG, PictureStudioStateLabel);
 
 if (!customElements.get(ELEMENT_FORM_TAG)) {

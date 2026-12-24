@@ -1161,3 +1161,32 @@ describe("image element", () => {
     expect(config.future_key).toBe("kept");
   });
 });
+
+describe("hotspot element", () => {
+  const hotspot = (config: Record<string, unknown> = {}) => ({
+    type: CARD_TYPE,
+    items: [{ type: "element", config: { type: "hotspot", ...config } }],
+  });
+  const read = (config: Record<string, unknown> = {}) =>
+    (normalizeConfig(hotspot(config)).items[0] as ElementItem).config;
+
+  it("always has both dimensions", () => {
+    expect(read()).toMatchObject({ width: 25, height: 25 });
+    expect(read({ width: 18, height: "abc" })).toMatchObject({ width: 18, height: 25 });
+    expect(read({ height: 0 })).toMatchObject({ height: 25 });
+  });
+
+  it("writes neither dimension at its default, and keeps unknown keys", () => {
+    const stored = storedConfig(
+      normalizeConfig(hotspot({ entity: "light.pool", height: 12, foo: 1 })),
+    );
+    expect((stored.items as { config: unknown }[])[0]?.config).toEqual({
+      type: "hotspot",
+      entity: "light.pool",
+      height: 12,
+      foo: 1,
+    });
+    const atDefaults = storedConfig(normalizeConfig(hotspot({ width: 25, height: 25 })));
+    expect((atDefaults.items as { config: unknown }[])[0]?.config).toEqual({ type: "hotspot" });
+  });
+});

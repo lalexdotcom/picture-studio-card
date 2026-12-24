@@ -217,7 +217,7 @@ export class PictureStudioImage extends LitElement {
   constructor() {
     super();
     this.editing = false;
-    // The same relay the other two kinds use: an `action` event is re-dispatched
+    // The same relay the other kinds use: an `action` event is re-dispatched
     // upward as `hass-action` with the config attached, and Home Assistant
     // decides what it means.
     relayActions(this, () => this._config);

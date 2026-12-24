@@ -10,6 +10,7 @@ import { iconForm, themeModeTitle } from "./state-icon-form";
 
 export { appearanceToggleSchema } from "./state-icon-form";
 
+import { hotspotForm } from "./hotspot-form";
 import { imageForm } from "./image-form";
 import { labelForm } from "./state-label-form";
 
@@ -172,6 +173,8 @@ export class PictureStudioElementForm extends LitElement {
         return labelForm.toFormData(element);
       case "image":
         return imageForm.toFormData(element);
+      case "hotspot":
+        return hotspotForm.toFormData(element);
     }
     return assertNever(element, "element kind");
   }
@@ -209,6 +212,15 @@ export class PictureStudioElementForm extends LitElement {
                 __measuredHeight: this.measureImageHeight?.(),
               }),
             },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+        return;
+      case "hotspot":
+        this.dispatchEvent(
+          new CustomEvent("element-changed", {
+            detail: { element: hotspotForm.fromFormData(element, data) },
             bubbles: true,
             composed: true,
           }),
@@ -265,6 +277,8 @@ export class PictureStudioElementForm extends LitElement {
           return labelForm.render({ ...ctx, element });
         case "image":
           return imageForm.render({ ...ctx, element });
+        case "hotspot":
+          return hotspotForm.render({ ...ctx, element });
       }
       return assertNever(element, "element kind");
     })();

@@ -1,7 +1,7 @@
 import { html } from "lit";
 import type { ImageElementConfig } from "../config";
 import { ratioIsForced } from "../element-box";
-import { defaultActionName, IMAGE_KIND } from "../element-kinds";
+import { IMAGE_KIND } from "../element-kinds";
 import { localizeOwn } from "../strings";
 import type { KindForm, KindFormContext } from "./element-form";
 import {
@@ -13,6 +13,7 @@ import {
   PICTURE_ENTITY,
 } from "./form-schemas";
 import { PLACEMENT_ICON } from "./icons";
+import { interactionsSchema } from "./interactions-schema";
 
 /**
  * The checkbox is derived from `height === undefined` and is never stored: a
@@ -25,41 +26,6 @@ import { PLACEMENT_ICON } from "./icons";
 export const KEEP_RATIO = "keep_ratio";
 
 const NO_ASPECT_RATIO = { aspectRatio: false } as const;
-
-/**
- * The image kind's own interactions, differing from the icon's in one value:
- * `tap_action` defaults to **none**, not more-info.
- *
- * `default_action` is what the selector DISPLAYS when the config carries
- * nothing. The icon can show more-info honestly, because an absent action there
- * really does behave as more-info. An image with no action does nothing at all,
- * so showing more-info would promise a behaviour that never happens — which is
- * exactly what it did, and what someone reported after clicking an image and
- * watching nothing occur.
- */
-const imageInteractionsSchema = (): unknown[] => [
-  {
-    name: "interactions",
-    type: "expandable",
-    flatten: true,
-    icon: "mdi:gesture-tap",
-    schema: [
-      {
-        name: "tap_action",
-        selector: { ui_action: { default_action: defaultActionName(IMAGE_KIND, "tap_action") } },
-      },
-      {
-        name: "",
-        type: "optional_actions",
-        flatten: true,
-        schema: (["hold_action", "double_tap_action"] as const).map((name) => ({
-          name,
-          selector: { ui_action: { default_action: defaultActionName(IMAGE_KIND, name) } },
-        })),
-      },
-    ],
-  },
-];
 
 /**
  * The height to write when the box is freed, measured rather than invented.
@@ -197,7 +163,7 @@ export const imageForm: KindForm<ImageElementConfig> = {
       <ha-form
         .hass=${hass}
         .data=${data}
-        .schema=${imageInteractionsSchema()}
+        .schema=${interactionsSchema(IMAGE_KIND)}
         .computeLabel=${label}
         .computeHelper=${helper}
         @value-changed=${valueChanged}

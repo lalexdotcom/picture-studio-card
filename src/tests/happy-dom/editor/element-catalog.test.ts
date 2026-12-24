@@ -4,11 +4,12 @@ import { DEFAULT_IMAGE_WIDTH } from "../../../element-box";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "../../../element-size";
 
 describe("elementCatalog", () => {
-  it("offers all three kinds, icon first", () => {
+  it("offers every kind, icon first", () => {
     expect(elementCatalog()).toEqual([
       { type: "state-icon" },
       { type: "state-label" },
       { type: "image" },
+      { type: "hotspot" },
     ]);
   });
 });

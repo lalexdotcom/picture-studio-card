@@ -63,7 +63,8 @@ describe("addChoices", () => {
     expect(values[0]).toBe("element:state-icon");
     expect(values[1]).toBe("element:state-label");
     expect(values[2]).toBe("element:image");
-    expect(values.slice(3).every((v) => v.startsWith("badge:"))).toBe(true);
+    expect(values[3]).toBe("element:hotspot");
+    expect(values.slice(4).every((v) => v.startsWith("badge:"))).toBe(true);
   });
 });
 

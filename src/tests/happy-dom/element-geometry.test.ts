@@ -52,6 +52,18 @@ describe("withGeometry", () => {
     expect((next as ElementItem).config).not.toHaveProperty("height");
   });
 
+  it("writes a hotspot's box and keeps its entity and unknown keys", () => {
+    const next = withGeometry(item({ type: "hotspot", entity: "light.pool", foo: 1 }), {
+      position: { left: 1, top: 2 },
+      width: 30,
+      height: 10,
+    });
+    expect(next).toMatchObject({
+      position: { left: 1, top: 2 },
+      config: { type: "hotspot", entity: "light.pool", foo: 1, width: 30, height: 10 },
+    });
+  });
+
   it("returns an item with no box untouched, by identity", () => {
     const untouched = icon();
     expect(withGeometry(untouched, { position: { left: 1, top: 2 }, width: 42 })).toBe(untouched);

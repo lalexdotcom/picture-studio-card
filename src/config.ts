@@ -6,7 +6,12 @@ import {
   normalizeIconChrome,
   normalizeLabelChrome,
 } from "./chrome";
-import { DEFAULT_IMAGE_WIDTH, type ElementBox, normalizeElementBox } from "./element-box";
+import {
+  DEFAULT_HOTSPOT_BOX,
+  DEFAULT_IMAGE_WIDTH,
+  type ElementBox,
+  normalizeElementBox,
+} from "./element-box";
 import {
   DEFAULT_ICON_SIZE,
   DEFAULT_LABEL_SIZE,
@@ -34,6 +39,7 @@ export const TOOLBAR_TAG = "picture-studio-toolbar";
 export const ICON_TAG = "picture-studio-state-icon";
 export const LABEL_TAG = "picture-studio-state-label";
 export const IMAGE_TAG = "picture-studio-image";
+export const HOTSPOT_TAG = "picture-studio-hotspot";
 export const ELEMENT_FORM_TAG = "picture-studio-element-form";
 export const PROBE_TAG = "picture-studio-visibility-probe";
 export const VISIBILITY_SECTION_TAG = "picture-studio-visibility-section";
@@ -162,7 +168,23 @@ export interface ImageElementConfig extends ElementBox {
   double_tap_action?: ActionConfig;
 }
 
-export type ElementConfig = StateIconConfig | StateLabelConfig | ImageElementConfig;
+/**
+ * An area of the picture that takes actions and draws nothing on the dashboard:
+ * what a user lays over a real object in a camera feed.
+ */
+export interface HotspotElementConfig extends ElementBox {
+  type: "hotspot";
+  /** What the interactions apply to. Optional: an action can name its own target. */
+  entity?: string;
+  /** Never absent: there is no picture to take one from. */
+  height: number;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
+}
+
+export type ElementConfig =
+  StateIconConfig | StateLabelConfig | ImageElementConfig | HotspotElementConfig;
 
 /**
  * The floor under every branch on an element kind. Three sites default to the
@@ -384,6 +406,13 @@ export const normalizeElementConfig = (
       ...normalizeElementBox(raw, { width: DEFAULT_IMAGE_WIDTH }),
     } as ImageElementConfig;
   }
+  if (raw.type === "hotspot") {
+    return {
+      ...raw,
+      type: "hotspot",
+      ...normalizeElementBox(raw, DEFAULT_HOTSPOT_BOX),
+    } as HotspotElementConfig;
+  }
   // Unreachable: normalizeConfig checks the kind before calling, because only it
   // can turn an unknown one into an UnknownItem. Kept as a type-level floor.
   throw new Error(`picture-studio: items[${index}].config has an unreadable type`);
@@ -429,7 +458,12 @@ export const normalizeConfig = (raw: unknown): PictureStudioConfig => {
     if (!isRecord(entry.config)) return unknown("config-missing", type);
     if (type === "element") {
       const kind = entry.config.type;
-      if (kind !== "state-icon" && kind !== "state-label" && kind !== "image") {
+      if (
+        kind !== "state-icon" &&
+        kind !== "state-label" &&
+        kind !== "image" &&
+        kind !== "hotspot"
+      ) {
         return unknown("element-type", typeof kind === "string" ? kind : undefined);
       }
     }
@@ -557,6 +591,12 @@ export const storedConfig = (config: PictureStudioConfig): Record<string, unknow
         const config: Record<string, unknown> = { ...rest };
         if (width !== DEFAULT_IMAGE_WIDTH) config.width = width;
         if (height !== undefined) config.height = height;
+        stored.config = config;
+      } else if (element.type === "hotspot") {
+        const { width, height, ...rest } = element;
+        const config: Record<string, unknown> = { ...rest };
+        if (width !== DEFAULT_HOTSPOT_BOX.width) config.width = width;
+        if (height !== DEFAULT_HOTSPOT_BOX.height) config.height = height;
         stored.config = config;
       } else {
         assertNever(element, "element kind");

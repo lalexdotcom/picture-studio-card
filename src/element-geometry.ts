@@ -47,11 +47,15 @@ export const withGeometry = (item: PictureItem, geometry: BoxGeometry): PictureI
   if (item.type !== "element" || !isBoxed(item.config)) return item;
   const { position, width, height } = geometry;
   const { height: _dropped, ...rest } = item.config;
-  const config: BoxedElementConfig = {
+  // Asserted because a hotspot requires the height that is optional here. Nothing
+  // drops a hotspot's: a gesture omits one only for an item that stored none or
+  // whose ratio is locked, and Restore proportions is the image's alone. Were it
+  // to happen, `normalizeConfig` would give one back on the next read.
+  const config = {
     ...rest,
     width,
     ...(height === undefined ? {} : { height }),
-  };
+  } as BoxedElementConfig;
   return { ...item, position, config };
 };
 

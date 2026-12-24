@@ -4,6 +4,7 @@ import {
   BACKGROUND_KEYS,
   EDITOR_TAG,
   type ElementConfig,
+  HOTSPOT_TAG,
   hasHeading,
   hasVisibility,
   ICON_TAG,
@@ -167,6 +168,7 @@ const ELEMENT_KIND_CLASS: Record<ElementConfig["type"], string> = {
   "state-icon": "icon",
   "state-label": "label",
   image: "image",
+  hotspot: "hotspot",
 };
 
 export class PictureStudioCard extends LitElement {
@@ -974,9 +976,10 @@ export class PictureStudioCard extends LitElement {
     if (item.config.type === "state-label") tag = LABEL_TAG;
     else if (item.config.type === "state-icon") tag = ICON_TAG;
     else if (item.config.type === "image") tag = IMAGE_TAG;
+    else if (item.config.type === "hotspot") tag = HOTSPOT_TAG;
     // No else. An unknown kind never reaches this method — normalizeElementConfig
     // raises first — and defaulting it to the icon would corrupt its config with
-    // icon-only keys the day a third kind exists.
+    // icon-only keys.
     if (!tag) return undefined;
     const el = document.createElement(tag) as unknown as LovelaceBadgeElement;
     el.setConfig(item.config as unknown as BadgeConfig);

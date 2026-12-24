@@ -1,10 +1,11 @@
 import type {
   ElementConfig,
+  HotspotElementConfig,
   ImageElementConfig,
   StateIconConfig,
   StateLabelConfig,
 } from "./config";
-import { DEFAULT_IMAGE_WIDTH, ratioIsForced } from "./element-box";
+import { DEFAULT_HOTSPOT_BOX, DEFAULT_IMAGE_WIDTH, ratioIsForced } from "./element-box";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "./element-size";
 import type { ElementActions } from "./types";
 
@@ -41,11 +42,11 @@ export interface ElementKind<C extends ElementConfig> {
    */
   defaultActions?: ElementActions;
   /**
-   * Whether a corner handle can size this kind. The image alone: its `width` and
-   * `height` are percentages of the background, while an icon and a label size
-   * themselves through `ElementSize` — `clamp(min px, ratio cqw, max px)`, which
-   * is not a box, and which a handle would have to pick one of three numbers
-   * from. That is a different design.
+   * Whether a corner handle can size this kind. The image and the hotspot: their
+   * `width` and `height` are percentages of the background, while an icon and a
+   * label size themselves through `ElementSize` — `clamp(min px, ratio cqw, max
+   * px)`, which is not a box, and which a handle would have to pick one of three
+   * numbers from. That is a different design.
    *
    * "Does this element have a box?" is asked here and nowhere else — see
    * `isBoxed` in `element-geometry.ts`.
@@ -90,11 +91,21 @@ export const IMAGE_KIND: ElementKind<ImageElementConfig> = {
   lockRatio: ratioIsForced,
 };
 
+/**
+ * No `defaultActions`: like an icon, a hotspot with no `tap_action` delegates to
+ * Home Assistant's more-info on its entity.
+ */
+export const HOTSPOT_KIND: ElementKind<HotspotElementConfig> = {
+  stub: () => ({ type: "hotspot", ...DEFAULT_HOTSPOT_BOX }),
+  resizable: true,
+};
+
 /** The kinds we implement. A new one is added here and nowhere else. */
 export const ELEMENT_KINDS = {
   "state-icon": STATE_ICON_KIND,
   "state-label": STATE_LABEL_KIND,
   image: IMAGE_KIND,
+  hotspot: HOTSPOT_KIND,
 } satisfies Record<string, ElementKind<ElementConfig>>;
 
 /**
