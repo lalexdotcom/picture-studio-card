@@ -25,6 +25,8 @@
 - Items are now drawn on whole pixels, so lines and text are sharper. An item may
   sit up to half a pixel away from where it did. There is nothing to change in
   your configuration.
+- An item that sticks out past the bottom edge of the card is now cut off there,
+  as on the other sides, instead of making the card scroll.
 
 ### Fixed
 

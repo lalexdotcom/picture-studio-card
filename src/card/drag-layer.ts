@@ -77,7 +77,7 @@ interface DragOptions {
    *
    * It exists for decorations that hang off the item and must not overhang the
    * card: the marker's corner has to follow the item during the gesture, not
-   * after it, because an overhang raises a scrollbar under the pointer.
+   * after it, because the card cuts off what overhangs it.
    */
   onMove?(index: number, position: Position): void;
   /**

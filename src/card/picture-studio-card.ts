@@ -244,8 +244,8 @@ export class PictureStudioCard extends LitElement {
     },
     onCommit: (index, position) => activeEditor()?.patchPosition(index, position),
     // The marker has to keep pointing inward for the whole gesture: it hangs
-    // off the wrapper, and ha-card scrolls vertically, so a corner left on the
-    // trailing side raises a scrollbar under the pointer mid-drag.
+    // off the wrapper, so a corner left on the trailing side ends up past the
+    // edge of the card, which cuts it off mid-drag.
     onMove: (index, position) => {
       const wrapper = this._wrappers[index];
       if (wrapper?.classList.contains("conditional")) {
@@ -1218,9 +1218,8 @@ export class PictureStudioCard extends LitElement {
    * when there is no marker to point.
    *
    * Split out because the drag calls it on every pointermove. A marker left on
-   * the side the item is travelling towards overhangs the card, and `ha-card`
-   * scrolls vertically — so a stale corner does not merely look wrong, it
-   * raises a scrollbar under the pointer in the middle of a gesture.
+   * the side the item is travelling towards overhangs the card, which cuts it
+   * off: a stale corner loses half the mark in the middle of a gesture.
    */
   private _applyMarkerCorner(wrapper: HTMLElement, position: Position | undefined): void {
     const corner = position ? markerCorner(position) : undefined;
@@ -1492,11 +1491,17 @@ export class PictureStudioCard extends LitElement {
        container-type: size is load-bearing too. An item's position is written in
        cqw and cqh, and an element's clamp in cqw: percentages of THIS box.
        Without it both silently fall back to the viewport. Containment costs
-       nothing here, since the inset already gives the box its size. */
+       nothing here, since the inset already gives the box its size.
+       contain: layout keeps what an item paints past this box out of ha-card's
+       scroll height. Rounding to whole pixels can draw an item half a pixel
+       below the picture, and ha-card scrolls vertically: that was enough for a
+       scrollbar, which narrows the picture. It does not clip: the overhang is
+       still painted, and cut only where ha-card ends. */
     .items {
       position: absolute;
       inset: 0;
       container-type: size;
+      contain: layout;
       pointer-events: none;
       isolation: isolate;
     }
