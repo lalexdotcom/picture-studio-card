@@ -41,6 +41,8 @@
   also changed its type. It now shows as soon as the settings are right.
 - A `hold_action:` or `double_tap_action:` left empty in the YAML made an item
   ignore every tap. An empty action now counts as no action.
+- Resizing an item that sticks out of the picture, while pressing or releasing
+  **Alt**, could store a negative size.
 
 ## 1.6.0-beta.2 — 2026-12-23
 

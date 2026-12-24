@@ -856,4 +856,47 @@ describe("the ALT mode", () => {
     h.send("pointermove", 600, 220, { altKey: true });
     expect(Number.parseFloat(h.wrapper.style.width)).toBeCloseTo(440, 6);
   });
+
+  it("never takes a size under the floor, when ALT comes and goes on an item past an edge", () => {
+    // Out through the top. Under ALT its top edge comes inside and may not leave
+    // again; without ALT the held left and bottom edges are the old ones, and no
+    // size at all satisfies both. The width used to come out at -19.
+    const h = setup({
+      box: { x: -11, y: -34, width: 121, height: 59 },
+      intrinsic: 121 / 59,
+      geometry: { position: { left: 27.5, top: -1.5 }, width: 30.25 },
+      anchor: "center-right",
+      grip: "top-right",
+    });
+    h.send("pointerdown", 110, -34);
+    const widths: number[] = [];
+    for (const [x, y, altKey] of [
+      [76, 164, false],
+      [263, 245, false],
+      [210, 282, true],
+      [-99, 27, false],
+    ] as const) {
+      h.send("pointermove", x, y, { altKey });
+      widths.push(Number.parseFloat(h.wrapper.style.width));
+    }
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(24);
+
+    h.send("pointermove", 210, 282, { altKey: true });
+    h.send("pointerup", 210, 282, { altKey: true });
+    expect(h.commits[0]?.geometry.width).toBeGreaterThan(0);
+  });
+
+  it("keeps a pixel of a picture so narrow that its scaled width rounds to none", () => {
+    const h = setup({
+      box: { x: -6, y: 325, width: 10, height: 250 },
+      intrinsic: 10 / 250,
+      geometry: { position: { left: 1, top: 325 / 3 }, width: 2.5 },
+      anchor: "top-right",
+      grip: "bottom-left",
+    });
+    h.send("pointerdown", -6, 575);
+    h.send("pointermove", 268, -27, { shiftKey: true });
+    h.send("pointermove", 488, 438, { altKey: true });
+    expect(Number.parseFloat(h.wrapper.style.width)).toBe(1);
+  });
 });
