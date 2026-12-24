@@ -21,6 +21,7 @@
 - Unknown YAML keys inside an element's `config` survive a round trip. A value equal to its default is not written.
 - Hotspot default box: width 25, height 25, in % of the background.
 - Strings: "Clickable area" / "Zone cliquable".
+- **No version bump.** `package.json` does not change.
 - No corner radius, and no code preparing a free transform.
 
 ## Review Focus
@@ -306,11 +307,11 @@ it("offers neither keep_ratio nor any picture source", ...)       // schema fiel
 ### Task 5: Documentation, changelog, verification
 
 **Files:**
-- Modify: `README.md`, `CHANGELOG.md`, `package.json` (through the script only), `.serena/memories/picture-studio/1.6.0-handoff.md`
+- Modify: `README.md`, `CHANGELOG.md`, `.serena/memories/picture-studio/1.6.0-handoff.md`
 
 - [ ] **Step 1: README.** A `### Clickable areas` section after `### Image items`, with the spec's YAML, the default size, and the same-handles sentence. In `### Interaction keys`, a clickable area joins the icon and the label: an absent `tap_action` opens more-info.
-- [ ] **Step 2: Open the changelog section** with the identifier **the user gave** (`beta.3` or `rc.1`; ask if they have not): `scripts/bump-prerelease.sh <identifier>`. Leave the `1.6.0-beta.2` section untouched. One entry under `### Added`: what the area is for, that it is invisible outside the editor, its entity, its handles. Nothing about the refactor.
+- [ ] **Step 2: Changelog, with no bump.** The user decided not to open a version yet: `package.json` stays on `1.6.0-beta.2` and `scripts/bump-prerelease.sh` is not run. Add a `## Unreleased` heading above `## 1.6.0-beta.2`, whose section is published and stays untouched. One entry under `### Added`: what the area is for, that it is invisible outside the editor, its entity, its handles. Nothing about the refactor. **Write it with a capital U**: the bump script refuses to run while the top heading contains `unreleased` in lower case.
 - [ ] **Step 3: Full run.** `pnpm test && pnpm typecheck && pnpm lint` → all pass.
-- [ ] **Step 4: Memory.** In `1.6.0-handoff.md` only: refresh the test baseline (`testFiles`, `passedTests`, date), strike issue #4 from the proposed order, and record that a new tool plugs into `HandleTool<G>`, `element-geometry.ts` and `patchGeometry`, and what stays the image's own.
+- [ ] **Step 4: Memory.** In `1.6.0-handoff.md` only: refresh the test baseline (`testFiles`, `passedTests`, date), strike issue #4 from the proposed order, and record that a new tool plugs into `HandleTool<G>`, `element-geometry.ts` and `patchGeometry`, and what stays the image's own. Record too how the `## Unreleased` section ends: at the next bump, the script puts its versioned heading above it, and the `## Unreleased` line is then deleted by hand so its entries fall under the new version.
 - [ ] **Step 5: Commit** — `docs: the clickable area, and what a new handle tool plugs into`
 - [ ] **Step 6: Whole-branch review** before the merge, per `AGENTS.md`.
