@@ -180,6 +180,24 @@ describe("a badge that refuses the config it is handed", () => {
   });
 });
 
+describe("a card configured while it is off the page", () => {
+  const picky = (config: object) => ({ ...ITEM, config: { type: PICKY, ...config } });
+
+  for (const [name, first, last, expected] of [
+    ["a repaired badge", {}, { entity: "light.a" }, FAKE_TAG],
+    ["a badge that refuses its config", { entity: "light.a" }, {}, "hui-error-badge"],
+  ] as const) {
+    it(`${name} is right when the card comes back`, async () => {
+      const card = await mountCard({ items: [picky(first)] });
+      card.remove();
+      await update(card, [picky(last)]);
+      document.body.append(card);
+      await flush();
+      expect(tag(child(card))).toBe(expected);
+    });
+  }
+});
+
 /**
  * The edit dialog builds a new card at every config change, configures it, then
  * puts it in the place of the old one — whose elements it adopts.

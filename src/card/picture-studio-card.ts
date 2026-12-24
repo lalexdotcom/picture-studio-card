@@ -968,7 +968,9 @@ export class PictureStudioCard extends LitElement {
     const helpers = await window.loadCardHelpers();
     // A card the edit dialog has replaced shares its elements with the one that
     // adopted them, and would put a badge of its own, older config among them.
-    if (!this.isConnected) return;
+    // Only that card: another one may be configured while it is off the page, and
+    // nothing would ask again once it is back.
+    if (this._wasEditPreview && !this.isConnected) return;
     // Read after the await: a newer config may have landed while the helpers
     // loaded, and a full rebuild may have replaced this badge already.
     const item = this._config?.items[index];
