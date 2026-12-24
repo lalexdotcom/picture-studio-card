@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, rstest } from "@rstest/core";
 import type { EditorChannel } from "../../../broker";
 import { notifyEditors, registerEditor } from "../../../broker";
-import { PictureStudioCard } from "../../../card/picture-studio-card";
+import type { PictureStudioImage } from "../../../card/image-element";
+import { PictureStudioCard, resetAdoptionStash } from "../../../card/picture-studio-card";
 import {
   CARD_TAG,
   CARD_TYPE,
@@ -1935,6 +1936,67 @@ describe("a rebuilt card takes over its predecessor's nodes", () => {
 
     expect(wrappers(second)).toHaveLength(1);
     expect(wrappers(second)[0]).not.toBe(kept[0]);
+  });
+
+  // An image with no source: it draws its placeholder while editing and nothing
+  // otherwise, so what the adopted element was told shows on screen.
+  const SOURCELESS = {
+    type: CARD_TYPE,
+    image: "/local/plan.png",
+    items: [{ type: "element", config: { type: "image" } }],
+  };
+  const EDITOR: EditorChannel = {
+    patchPosition: () => {},
+    patchGeometry: () => {},
+    patchAnchor: () => {},
+    select: () => {},
+    selectedIndex: () => undefined,
+  };
+  type Flagged = PictureStudioImage & { editing: boolean };
+  const image = (card: PictureStudioCard): Flagged =>
+    root(card).querySelector(IMAGE_TAG) as Flagged;
+
+  it("tells the elements it adopts that it is being edited", async () => {
+    // Closing the dialog: the editor goes first, so the preview stops editing
+    // and then leaves its elements behind. The next dialog's preview adopts them
+    // with its own editor already there.
+    resetAdoptionStash();
+    const host = document.createElement("hui-card");
+    document.body.append(host);
+    releaseEditor = registerEditor(EDITOR);
+    const first = await mountIn(host, SOURCELESS);
+    const kept = image(first);
+    releaseEditor();
+    await flush();
+    expect(kept.editing).toBe(false);
+    first.remove();
+
+    releaseEditor = registerEditor(EDITOR);
+    const second = await mountIn(host, SOURCELESS);
+
+    expect(image(second)).toBe(kept);
+    expect(kept.editing).toBe(true);
+    expect(kept.renderRoot.querySelector(".placeholder")).not.toBeNull();
+  });
+
+  it("tells the elements it adopts that it is not being edited", async () => {
+    // The other way round: the outgoing preview left while still editing, and
+    // the one that takes over has no editor.
+    resetAdoptionStash();
+    const host = document.createElement("hui-card");
+    document.body.append(host);
+    releaseEditor = registerEditor(EDITOR);
+    const first = await mountIn(host, SOURCELESS);
+    const kept = image(first);
+    first.remove();
+    expect(kept.editing).toBe(true);
+    releaseEditor();
+
+    const second = await mountIn(host, SOURCELESS);
+
+    expect(image(second)).toBe(kept);
+    expect(kept.editing).toBe(false);
+    expect(kept.renderRoot.querySelector(".placeholder")).toBeNull();
   });
 
   it("leaves a card that is not the dialog's preview out of it", async () => {

@@ -452,8 +452,18 @@ export class PictureStudioCard extends LitElement {
       this._unregisterCard = undefined;
     }
 
-    // Elements only. A badge is a third party: inventing a property on it is the
-    // same trespass as writing our keys into its config.
+    this._flagElements();
+  }
+
+  /**
+   * Tell the elements already built whether the card is being edited.
+   * `_createChild` does it for a new one; this covers the ones that exist
+   * already, when the answer changes and when they are adopted.
+   *
+   * Elements only. A badge is a third party: inventing a property on it is the
+   * same trespass as writing our keys into its config.
+   */
+  private _flagElements(): void {
     this._config?.items.forEach((item, index) => {
       if (item.type !== "element") return;
       const child = this._elements[index];
@@ -727,6 +737,10 @@ export class PictureStudioCard extends LitElement {
     this._wrappers = stash.wrappers;
     this._probes = stash.probes;
     this._renderedTypes = stash.renderedTypes;
+    // They still carry what the outgoing card last told them, and our own answer
+    // went round before they were here: a dialog that closed left its elements
+    // not editing, and the next one adopts them already editing.
+    this._flagElements();
   }
 
   /**
