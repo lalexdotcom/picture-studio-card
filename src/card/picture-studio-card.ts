@@ -19,7 +19,7 @@ import {
   stubConfig,
 } from "../config";
 import { type ElementBox, elementBoxStyle } from "../element-box";
-import { boxStyleOf, geometryOf, isBoxed, isRatioLocked } from "../element-geometry";
+import { boxStyleOf, geometryOf, isBoxed, ratioModeOf } from "../element-geometry";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
@@ -1188,7 +1188,7 @@ export class PictureStudioCard extends LitElement {
             element: wrapper,
             geometry,
             anchor: item.anchor ?? "auto",
-            lockRatio: isRatioLocked(item.config),
+            ratioMode: ratioModeOf(item.config),
           }
         : undefined,
     );

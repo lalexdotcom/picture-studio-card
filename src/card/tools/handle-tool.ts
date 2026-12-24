@@ -4,6 +4,7 @@
  * belongs to nor what imposed its ratio — both are told to it.
  */
 
+import type { RatioMode } from "../../element-kinds";
 import type { Anchor } from "../../position";
 
 /** The item a tool works on, as it stood at the last render. */
@@ -13,7 +14,7 @@ export interface HandleTarget<G> {
   element: HTMLElement;
   geometry: G;
   anchor: Anchor;
-  lockRatio: boolean;
+  ratioMode: RatioMode;
 }
 
 export interface HandleToolOptions<G> {

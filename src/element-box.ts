@@ -105,7 +105,7 @@ export interface LiveCameraKeys {
  * `ha-camera-stream` 196×0.
  *
  * **One predicate, four readers.** The card writes the box from it (it is the
- * image kind's `lockRatio`), the element picks its fit mode from it, the form
+ * image kind's "locked" `ratioMode`), the element picks its fit mode from it, the form
  * disables its checkbox from it, and `applyLiveCameraRatio` gates its ratio
  * correction on it. Four copies of this condition would eventually disagree, and
  * the disagreement would be invisible:

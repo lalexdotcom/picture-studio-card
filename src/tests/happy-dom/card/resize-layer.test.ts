@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { createResizeController } from "../../../card/resize-layer";
 import type { BoxGeometry } from "../../../element-geometry";
+import type { RatioMode } from "../../../element-kinds";
 import type { Anchor } from "../../../position";
 import type { Grip } from "../../../resize-box";
 
@@ -21,7 +22,7 @@ const setup = (options?: {
   /** The intrinsic ratio the stubbed image holds while height is auto. */
   intrinsic?: number;
   geometry?: BoxGeometry;
-  lockRatio?: boolean;
+  ratioMode?: RatioMode;
   anchor?: Anchor;
   grip?: Grip;
   onFrame?(): void;
@@ -87,7 +88,7 @@ const setup = (options?: {
             grip: options?.grip ?? "bottom-right",
             geometry,
             anchor: options?.anchor ?? "top-left",
-            lockRatio: options?.lockRatio ?? false,
+            ratioMode: options?.ratioMode ?? "kept",
           }
         : undefined,
     getSurface: () => surface,
@@ -259,7 +260,7 @@ describe("createResizeController", () => {
   });
 
   it("under a forced ratio SHIFT is inert and no height is created", () => {
-    const h = setup({ lockRatio: true });
+    const h = setup({ ratioMode: "locked" });
     h.send("pointerdown", 120, 70);
     h.send("pointermove", 200, 100, { shiftKey: true });
     expect(h.wrapper.style.height).toBe("");
@@ -272,7 +273,7 @@ describe("createResizeController", () => {
   it("under a forced ratio a dormant height is scaled, never dropped", () => {
     const h = setup({
       geometry: { position: START, width: 20, height: 30 },
-      lockRatio: true,
+      ratioMode: "locked",
     });
     h.send("pointerdown", 120, 70);
     h.send("pointermove", 200, 70);
@@ -515,6 +516,58 @@ describe("createResizeController", () => {
     expect(frames).toBe(1);
     h.send("pointermove", 170, 90);
     expect(frames).toBe(2);
+  });
+});
+
+describe("the three ratio modes", () => {
+  /** A box 80 x 60 stored as 20 % and 20 %, its bottom-right corner pulled by (80, 0). */
+  const pulled = (ratioMode: RatioMode, shiftKey: boolean): BoxGeometry | undefined => {
+    const h = setup({
+      ratioMode,
+      box: { x: 40, y: 30, width: 80, height: 60 },
+      intrinsic: 80 / 60,
+      geometry: { position: START, width: 20, height: 20 },
+    });
+    h.send("pointerdown", 120, 90);
+    h.send("pointermove", 200, 90, { shiftKey });
+    h.send("pointerup", 200, 90, { shiftKey });
+    return h.commits[0]?.geometry;
+  };
+  // kx = 2, ky = 1 -> k = (2*6400 + 1*3600) / 10000 = 1.64 -> 131 x 98 px.
+  const kept = { position: START, width: 32.75, height: 32.75 };
+  const freed = { position: START, width: 40, height: 20 };
+
+  it("kept: keeps the proportions, and SHIFT frees them", () => {
+    expect(pulled("kept", false)).toEqual(kept);
+    expect(pulled("kept", true)).toEqual(freed);
+  });
+
+  it("free: frees the proportions, and SHIFT keeps them", () => {
+    expect(pulled("free", false)).toEqual(freed);
+    expect(pulled("free", true)).toEqual(kept);
+  });
+
+  it("locked: keeps them whatever SHIFT says", () => {
+    expect(pulled("locked", false)).toEqual(kept);
+    expect(pulled("locked", true)).toEqual(kept);
+  });
+
+  it("follows SHIFT pressed and let go with the pointer still, in the free mode", () => {
+    const h = setup({
+      ratioMode: "free",
+      box: { x: 40, y: 30, width: 80, height: 60 },
+      intrinsic: 80 / 60,
+      geometry: { position: START, width: 20, height: 20 },
+    });
+    const drawn = () => [h.wrapper.style.width, h.wrapper.style.height];
+    h.send("pointerdown", 120, 90);
+    h.send("pointermove", 200, 90);
+    expect(drawn()).toEqual(["160px", "60px"]);
+    h.key("keydown", true);
+    // The proportions of the pointerdown, not those the free drag had reached.
+    expect(drawn()).toEqual(["131px", "98px"]);
+    h.key("keyup", false);
+    expect(drawn()).toEqual(["160px", "60px"]);
   });
 });
 

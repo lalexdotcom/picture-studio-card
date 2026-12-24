@@ -9,7 +9,7 @@
 
 import type { ElementConfig, PictureItem } from "./config";
 import { type ElementBox, elementBoxStyle } from "./element-box";
-import { ELEMENT_KINDS, type ElementKind, isResizableKind } from "./element-kinds";
+import { ELEMENT_KINDS, type ElementKind, isResizableKind, type RatioMode } from "./element-kinds";
 import type { Position } from "./position";
 
 /** A box and where it sits: everything a gesture can change on an element. */
@@ -22,10 +22,13 @@ export type BoxedElementConfig = Extract<ElementConfig, ElementBox>;
 export const isBoxed = (config: ElementConfig): config is BoxedElementConfig =>
   isResizableKind(config.type);
 
-export const isRatioLocked = (config: BoxedElementConfig): boolean => {
+export const ratioModeOf = (config: BoxedElementConfig): RatioMode => {
   const kind: ElementKind<BoxedElementConfig> = ELEMENT_KINDS[config.type];
-  return kind.lockRatio?.(config) ?? false;
+  return kind.ratioMode?.(config) ?? "kept";
 };
+
+export const isRatioLocked = (config: BoxedElementConfig): boolean =>
+  ratioModeOf(config) === "locked";
 
 /** Undefined for anything without a box: no item, a badge, an unboxed kind. */
 export const geometryOf = (item: PictureItem | undefined): BoxGeometry | undefined => {

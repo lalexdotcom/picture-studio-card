@@ -10,6 +10,16 @@ import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "./element-size";
 import type { ElementActions } from "./types";
 
 /**
+ * What dragging a corner does to the box's proportions.
+ *
+ * - "locked": always kept, and the height is not even drawn: something other than
+ *   the config decides it.
+ * - "kept": kept, and Shift frees them.
+ * - "free": free, and Shift keeps them.
+ */
+export type RatioMode = "locked" | "kept" | "free";
+
+/**
  * What a kind of element *is*, declared once: the config a fresh one is given,
  * and the actions it means when the user's config says nothing.
  *
@@ -52,11 +62,8 @@ export interface ElementKind<C extends ElementConfig> {
    * `isBoxed` in `element-geometry.ts`.
    */
   resizable?: true;
-  /**
-   * Whether this config imposes the box's ratio, so that its height is not
-   * drawn. Absent, the two numbers are always free.
-   */
-  lockRatio?(config: C): boolean;
+  /** Asked per config, since a live camera locks what a picture keeps. Absent: "kept". */
+  ratioMode?(config: C): RatioMode;
 }
 
 /**
@@ -88,7 +95,7 @@ export const IMAGE_KIND: ElementKind<ImageElementConfig> = {
    */
   defaultActions: { tap_action: { action: "none" } },
   resizable: true,
-  lockRatio: ratioIsForced,
+  ratioMode: (config) => (ratioIsForced(config) ? "locked" : "kept"),
 };
 
 /**
@@ -98,6 +105,9 @@ export const IMAGE_KIND: ElementKind<ImageElementConfig> = {
 export const HOTSPOT_KIND: ElementKind<HotspotElementConfig> = {
   stub: () => ({ type: "hotspot", ...DEFAULT_HOTSPOT_BOX }),
   resizable: true,
+  // It draws nothing, so it has no proportions of its own to protect: it is fitted
+  // to whatever it covers.
+  ratioMode: () => "free",
 };
 
 /** The kinds we implement. A new one is added here and nowhere else. */

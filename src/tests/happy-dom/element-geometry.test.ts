@@ -5,6 +5,7 @@ import {
   boxStyleOf,
   geometryOf,
   isRatioLocked,
+  ratioModeOf,
   withGeometry,
 } from "../../element-geometry";
 
@@ -67,6 +68,24 @@ describe("withGeometry", () => {
   it("returns an item with no box untouched, by identity", () => {
     const untouched = icon();
     expect(withGeometry(untouched, { position: { left: 1, top: 2 }, width: 42 })).toBe(untouched);
+  });
+});
+
+describe("ratioModeOf", () => {
+  const modeOf = (raw: Record<string, unknown>) =>
+    ratioModeOf((item(raw) as ElementItem).config as BoxedElementConfig);
+
+  it("keeps an image's proportions, and locks them on a live camera", () => {
+    expect(modeOf({ type: "image", height: 15 })).toBe("kept");
+    expect(modeOf({ type: "image", camera_image: "camera.a", camera_view: "auto" })).toBe("kept");
+    expect(modeOf({ type: "image", camera_image: "camera.a", camera_view: "live" })).toBe("locked");
+  });
+
+  it("leaves a hotspot's free, and still draws both its numbers", () => {
+    expect(modeOf({ type: "hotspot" })).toBe("free");
+    expect(
+      isRatioLocked((item({ type: "hotspot" }) as ElementItem).config as BoxedElementConfig),
+    ).toBe(false);
   });
 });
 

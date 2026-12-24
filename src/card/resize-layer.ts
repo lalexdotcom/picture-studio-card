@@ -105,7 +105,7 @@ interface ResizeState {
   /** What `onStretch` last announced, so it is only raised on a change. */
   stretched: boolean;
   /**
-   * Whether the last `apply()` frame was in free (SHIFT-held) mode.
+   * Whether the last `apply()` frame let the two axes go their own way.
    *
    * Needed at the commit to distinguish "height was present and carried through
    * the keep-ratio path" from "height was drawn explicitly by the user". In the
@@ -204,7 +204,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // that is what already happened; on y it is the freeze a side handle needs
     // — without it the height would follow the width through the image's own
     // ratio and an east/west drag would be indistinguishable from a corner.
-    const writesHeight = (hadHeight || grabs.y === undefined) && !hit.lockRatio;
+    const writesHeight = (hadHeight || grabs.y === undefined) && hit.ratioMode !== "locked";
 
     state = {
       hit,
@@ -338,14 +338,19 @@ export const createResizeController = (options: ResizeOptions) => {
     // freedom already, so there is no ratio left to lock and SHIFT has nothing
     // to free. `lockedScale` is therefore unreachable from a side grip by
     // structure rather than by a guard.
-    const free = isSideGrip(state.hit.grip) || (shift && !state.hit.lockRatio);
+    //
+    // On a corner SHIFT is the other one of "kept" and "free", whichever the item
+    // starts from, and has no say at all under "locked".
+    const { ratioMode } = state.hit;
+    const free =
+      isSideGrip(state.hit.grip) || (ratioMode !== "locked" && shift === (ratioMode === "kept"));
     state.lastFree = free;
     const fx = alt ? state.x.anchorFraction : null;
     const fy = alt ? state.y.anchorFraction : null;
 
     // The keep-ratio mode writes NO height: the image holds the ratio itself,
     // exactly, and the committed config will hold it the same way.
-    const stretched = state.hit.lockRatio ? false : state.hadHeight || free;
+    const stretched = ratioMode !== "locked" && (state.hadHeight || free);
 
     ratchet(state.x, fx, true);
     ratchet(state.y, fy, stretched);
@@ -489,7 +494,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // A forced ratio never renders a height, so the DOM cannot carry one. Scaled
     // by the width's own factor so the dormant box keeps its shape.
     if (!stretched) {
-      return s.hit.lockRatio && stored !== undefined
+      return s.hit.ratioMode === "locked" && stored !== undefined
         ? Math.round(stored * scale * 100) / 100
         : undefined;
     }
@@ -576,8 +581,8 @@ export const createResizeController = (options: ResizeOptions) => {
       return;
     }
 
-    const { anchor, geometry, lockRatio } = s.hit;
-    const stretched = lockRatio ? false : s.hadHeight || s.stretched;
+    const { anchor, geometry, ratioMode } = s.hit;
+    const stretched = ratioMode !== "locked" && (s.hadHeight || s.stretched);
     const scale = s.x.size / s.x.size0;
     const restX = atRest(s.x);
     // A height left to the picture follows the width and has no say of its own.

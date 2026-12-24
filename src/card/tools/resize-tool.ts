@@ -9,7 +9,7 @@ const CORNER_GRIPS: Grip[] = ["top-left", "top-right", "bottom-left", "bottom-ri
 /**
  * The four edge midpoints, which resize one axis freely.
  *
- * Absent under a forced ratio: SHIFT is already inert there, so a side handle
+ * Absent under a locked ratio: SHIFT is already inert there, so a side handle
  * would be a control that cannot act — a claim the item does not honour, and
  * a picture has nowhere to put the explanation the form's disabled checkbox
  * gets to carry.
@@ -105,7 +105,7 @@ export const createResizeTool = (
         unmount();
         return;
       }
-      const grips = next.lockRatio ? CORNER_GRIPS : [...CORNER_GRIPS, ...SIDE_GRIPS];
+      const grips = next.ratioMode === "locked" ? CORNER_GRIPS : [...CORNER_GRIPS, ...SIDE_GRIPS];
       const key = `${next.index} ${grips.join(" ")}`;
       // Remount only when the item or its grips changed, and never under a live
       // gesture: a selection can change mid-gesture from two fingers, one on the

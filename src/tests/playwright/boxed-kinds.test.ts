@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
+import { type BoxedElementConfig, type BoxGeometry, ratioModeOf } from "../../element-geometry";
 import { ELEMENT_KINDS, isResizableKind } from "../../element-kinds";
 import {
   cleanup,
@@ -72,7 +73,12 @@ for (const type of BOXED) {
       });
     });
 
-    it("a corner keeps the proportions, and Shift frees them", async () => {
+    // The catalogue says what a corner does on its own; Shift is the other one.
+    const mode = ratioModeOf(ELEMENT_KINDS[type].stub() as BoxedElementConfig);
+    const keepsAlone = mode !== "free";
+    const keepsWithShift = mode !== "kept";
+
+    it(`a corner is ${mode}, and Shift does the opposite unless it is locked`, async () => {
       // A fresh card per drag: the spy writes nothing back, so the first one
       // leaves the wrapper resized.
       const corner = async (modifiers: { shiftKey?: boolean }) => {
@@ -89,17 +95,20 @@ for (const type of BOXED) {
         return geometry;
       };
 
-      const locked = await corner({});
-      expect(locked?.width).toBeGreaterThan(20);
-      // The same percentage on both, give or take the half pixel lost to drawing
-      // whole ones: 26.5 % of 300 is 79.5px, drawn and stored as 80.
-      const [width, height] = [locked?.width ?? 0, locked?.height ?? 0];
-      const proportional = (width * LAYER.height) / 100;
-      const drawn = Math.round((height * LAYER.height) / 100);
-      expect(Math.abs(drawn - proportional)).toBeLessThanOrEqual(0.5);
+      const expectKept = (geometry: BoxGeometry | undefined): void => {
+        const [width, height] = [geometry?.width ?? 0, geometry?.height ?? 0];
+        expect(width).toBeGreaterThan(20);
+        // The same percentage on both, give or take the half pixel lost to drawing
+        // whole ones: 26.5 % of 300 is 79.5px, drawn and stored as 80.
+        const proportional = (width * LAYER.height) / 100;
+        const drawn = Math.round((height * LAYER.height) / 100);
+        expect(Math.abs(drawn - proportional)).toBeLessThanOrEqual(0.5);
+      };
+      const expectFree = (geometry: BoxGeometry | undefined): void =>
+        expect(geometry).toEqual({ position: { left: 10, top: 10 }, width: 30, height: 20 });
 
-      const free = await corner({ shiftKey: true });
-      expect(free).toEqual({ position: { left: 10, top: 10 }, width: 30, height: 20 });
+      (keepsAlone ? expectKept : expectFree)(await corner({}));
+      (keepsWithShift ? expectKept : expectFree)(await corner({ shiftKey: true }));
     });
   });
 }

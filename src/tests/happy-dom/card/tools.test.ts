@@ -3,13 +3,13 @@ import type { HandleTarget, HandleToolOptions } from "../../../card/tools/handle
 import { createResizeTool } from "../../../card/tools/resize-tool";
 import type { BoxGeometry } from "../../../element-geometry";
 
-/** What the card hands the tool for one selected item, its ratio free. */
+/** What the card hands the tool for one selected item, its ratio kept by default. */
 const target = (element: HTMLElement, index: number): HandleTarget<BoxGeometry> => ({
   index,
   element,
   geometry: { position: { left: 10, top: 10 }, width: 20 },
   anchor: "top-left",
-  lockRatio: false,
+  ratioMode: "kept",
 });
 
 /** Creates the DOM scaffolding and base options, fresh for every test. */
@@ -216,11 +216,18 @@ describe("createResizeTool", () => {
     // cannot act — a claim the item does not honour.
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ ...target(wrapperA, 0), lockRatio: true });
+    tool.render({ ...target(wrapperA, 0), ratioMode: "locked" });
     const grips = [...layer.querySelectorAll(".handle")].map(
       (n) => (n as HTMLElement).dataset.grip,
     );
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
+  });
+
+  it("offers the sides as well while the ratio is free", () => {
+    const tool = createResizeTool(options);
+    tool.attach(root, layer);
+    tool.render({ ...target(wrapperA, 0), ratioMode: "free" });
+    expect(layer.querySelectorAll(".handle")).toHaveLength(8);
   });
 
   it("remounts when the same item stops locking its ratio", () => {
@@ -229,7 +236,7 @@ describe("createResizeTool", () => {
     // handles back.
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ ...target(wrapperA, 0), lockRatio: true });
+    tool.render({ ...target(wrapperA, 0), ratioMode: "locked" });
     expect(layer.querySelectorAll(".handle")).toHaveLength(4);
 
     tool.render(target(wrapperA, 0));
