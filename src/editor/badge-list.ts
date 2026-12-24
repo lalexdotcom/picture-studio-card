@@ -28,10 +28,11 @@ export const kindLabel = (
   // default would advertise "you may omit this" while quietly rebuilding the
   // whole catalogue on every call — once per row, on every hass tick.
   catalog: BadgeChoice[],
+  hass?: HomeAssistant,
 ): string => {
   if (item.type === "unknown") return item.token ?? "";
   const type = String(item.config.type ?? "");
-  if (item.type === "element") return elementLabel(localize, type);
+  if (item.type === "element") return elementLabel(localize, type, hass);
   const choice = catalog.find((c) => c.type === type);
   return choice ? choiceLabel(localize, choice) : type;
 };
@@ -42,14 +43,18 @@ export const kindLabel = (
  * language, since the thin space French typography wants before a colon would
  * need a per-locale format string — the string this choice avoids.
  */
-export const addChoices = (localize: LocalizeFunc, custom?: CustomBadgeEntry[]): AddChoice[] => {
+export const addChoices = (
+  localize: LocalizeFunc,
+  custom?: CustomBadgeEntry[],
+  hass?: HomeAssistant,
+): AddChoice[] => {
   const badges = localize("ui.panel.lovelace.editor.badges.name") || "Badges";
   const elements =
     localize("ui.panel.lovelace.editor.card.picture-elements.elements") || "Elements";
   return [
     ...elementCatalog().map((c) => ({
       value: `element:${c.type}`,
-      label: `${elements}: ${elementLabel(localize, c.type)}`,
+      label: `${elements}: ${elementLabel(localize, c.type, hass)}`,
       icon: itemIcon("element", c.type),
     })),
     ...badgeCatalog(custom).map((c) => ({
@@ -131,7 +136,7 @@ export class PictureStudioBadgeList extends LitElement {
           <ha-icon icon="mdi:plus" slot="start"></ha-icon>
           ${localize("ui.common.add") || "Add"}
         </ha-button>
-        ${addChoices(localize, window.customBadges).map(
+        ${addChoices(localize, window.customBadges, this.hass).map(
           (c) => html`<ha-dropdown-item .value=${c.value}
             ><ha-icon slot="icon" .icon=${c.icon}></ha-icon>${c.label}</ha-dropdown-item
           >`,
@@ -158,7 +163,7 @@ export class PictureStudioBadgeList extends LitElement {
       const choice = catalog.find((c) => c.type === type);
       return rowLabel(item, this.hass, choice ? choiceLabel(localize, choice) : undefined);
     });
-    const kinds = rows.map((item) => kindLabel(item, localize, catalog));
+    const kinds = rows.map((item) => kindLabel(item, localize, catalog, this.hass));
     // Two independent sources put a row into the error state, and they render
     // identically: the model, for an item we could not read, and the probe, for
     // a badge type this Home Assistant does not have.

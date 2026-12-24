@@ -302,6 +302,35 @@ describe("rowLabel for an element", () => {
     expect(rowLabel(icon({}))).toEqual({ primary: "state-icon" });
   });
 
+  describe("a hotspot", () => {
+    const hotspot = (config: Record<string, unknown>): PictureItem =>
+      ({
+        type: "element",
+        position: DEFAULT_POSITION,
+        anchor: DEFAULT_ANCHOR,
+        config: { type: "hotspot", width: 25, height: 25, ...config },
+      }) as unknown as PictureItem;
+    const hass = {
+      language: "en",
+      localize: () => "",
+      states: { "light.pool": { attributes: {} } },
+      formatEntityName: (_s: unknown, part?: unknown): string =>
+        (part as { type?: string } | undefined)?.type === "entity" ? "Pool light" : "",
+    } as never;
+
+    it("is named after its entity", () => {
+      expect(rowLabel(hotspot({ entity: "light.pool" }), hass)).toEqual({ primary: "Pool light" });
+    });
+
+    it("says what it is when it has no entity", () => {
+      expect(rowLabel(hotspot({}), hass)).toEqual({ primary: "Clickable area" });
+    });
+
+    it("shows the id of an entity Home Assistant does not have", () => {
+      expect(rowLabel(hotspot({ entity: "light.gone" }), hass)).toEqual({ primary: "light.gone" });
+    });
+  });
+
   it("ignores `name`, which may hold composed sentinels", () => {
     expect(rowLabel(icon({ name: "___device_name___", entity: "light.a" })).primary).toBe(
       "light.a",

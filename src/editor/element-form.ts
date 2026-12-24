@@ -291,7 +291,7 @@ export class PictureStudioElementForm extends LitElement {
             this.dispatchEvent(
               new CustomEvent("go-back", { bubbles: true, composed: true }),
             )}><ha-icon icon="mdi:arrow-left"></ha-icon></ha-icon-button>
-        <span class="title">${elementLabel(hass.localize, element.type)}</span>
+        <span class="title">${elementLabel(hass.localize, element.type, hass)}</span>
       </div>
       ${kindSections}
       <picture-studio-visibility-section

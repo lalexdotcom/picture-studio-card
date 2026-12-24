@@ -58,6 +58,14 @@ describe("addChoices", () => {
     ).toBe(true);
   });
 
+  it("offers the hotspot under its own name and glyph", () => {
+    expect(addChoices(localize, undefined, { language: "fr" } as never)).toContainEqual({
+      value: "element:hotspot",
+      label: "Éléments: Zone cliquable",
+      icon: "mdi:gesture-tap-box",
+    });
+  });
+
   it("offers the elements before the badges", () => {
     const values = addChoices(localize).map((c) => c.value);
     expect(values[0]).toBe("element:state-icon");
@@ -80,6 +88,11 @@ describe("kindLabel", () => {
   it("names an element kind", () => {
     const item = { type: "element", config: { type: "state-icon" } } as unknown as PictureItem;
     expect(kindLabel(item, localize, catalog)).toBe("Icône d'état");
+  });
+
+  it("names the hotspot in the user's language", () => {
+    const item = { type: "element", config: { type: "hotspot" } } as unknown as PictureItem;
+    expect(kindLabel(item, localize, catalog, { language: "fr" } as never)).toBe("Zone cliquable");
   });
 
   it("falls back to the raw type for a badge the catalogue does not know", () => {
@@ -266,6 +279,26 @@ describe("the add menu", () => {
     expect(header?.querySelector(".hint")).not.toBeNull();
     expect(header?.querySelector("ha-dropdown.add")).toBeNull();
     expect(el.shadowRoot?.querySelector("ha-dropdown.add")).not.toBeNull();
+  });
+
+  it("names a hotspot in the user's language, on its menu entry and its row", async () => {
+    const el = await mount();
+    el.hass = { language: "fr", states: {}, localize: () => "" } as never;
+    el.items = [
+      { type: "element", config: { type: "hotspot", width: 25, height: 25 } },
+    ] as unknown as PictureItem[];
+    await el.updateComplete;
+
+    const entry = [...(el.shadowRoot?.querySelectorAll("ha-dropdown-item") ?? [])].find(
+      (item) => (item as unknown as { value: string }).value === "element:hotspot",
+    );
+    expect(entry?.textContent?.trim()).toBe("Elements: Zone cliquable");
+    expect(el.shadowRoot?.querySelector(".item .kind")?.getAttribute("title")).toBe(
+      "Zone cliquable",
+    );
+    expect(el.shadowRoot?.querySelector(".item .primary")?.textContent?.trim()).toBe(
+      "Zone cliquable",
+    );
   });
 
   it("opens under its trigger and aligned on its right edge", async () => {

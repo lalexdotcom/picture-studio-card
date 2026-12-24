@@ -271,7 +271,11 @@ export const rowLabel = (item: PictureItem, hass?: HomeAssistant, badgeName?: st
   if (item.type === "element") {
     // `name` is deliberately not read: in composed mode it holds sentinels like
     // ___device_name___, which belong in a tooltip, not in a list row.
-    return { primary: entityId ?? item.config.type };
+    const { type } = item.config;
+    // A hotspot shows nothing and its type is our own word, so its row says the
+    // name the menu offered it under.
+    const kind = type === "hotspot" ? elementLabel(hass?.localize ?? (() => ""), type, hass) : type;
+    return { primary: entityId ?? kind };
   }
 
   const config = item.config as { entity?: string; type?: string };

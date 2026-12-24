@@ -26,6 +26,17 @@ describe("elementLabel", () => {
   it("falls back to the raw type when the catalogue is silent", () => {
     expect(elementLabel(((): string => "") as never, "state-icon")).toBe("state-icon");
   });
+
+  it("names the hotspot itself, in the user's language", () => {
+    const silent = ((): string => "") as never;
+    expect(elementLabel(silent, "hotspot", { language: "fr" } as never)).toBe("Zone cliquable");
+    expect(elementLabel(silent, "hotspot", { language: "en" } as never)).toBe("Clickable area");
+  });
+
+  it("lets Home Assistant's own label win, should it ever have one for the hotspot", () => {
+    const localize = ((): string => "Zone active") as never;
+    expect(elementLabel(localize, "hotspot", { language: "fr" } as never)).toBe("Zone active");
+  });
 });
 
 describe("stubElementConfig", () => {

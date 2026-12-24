@@ -5,6 +5,7 @@ describe("itemIcon", () => {
   it("gives each element kind its own glyph", () => {
     expect(itemIcon("element", "state-icon")).toBe("mdi:brightness-7");
     expect(itemIcon("element", "state-label")).toBe("mdi:card-text-outline");
+    expect(itemIcon("element", "hotspot")).toBe("mdi:gesture-tap-box");
   });
 
   it("falls back to the family glyph for an unknown element kind", () => {
