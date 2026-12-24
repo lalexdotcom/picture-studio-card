@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import {
   cleanup,
+  drag,
   enterEditing,
   flush,
   LAYER,
@@ -467,4 +468,22 @@ it("outlines a selected badge and frames a selected image", async () => {
   await card.updateComplete;
   expect(getComputedStyle(imageWrapper).outlineStyle).toBe("none");
   expect(root(card).querySelector(".handles .frame")).toBeTruthy();
+});
+
+/**
+ * The tool names a position only when the gesture moved it; what reaches the
+ * editor is a whole geometry all the same.
+ */
+it("commits a whole geometry, keeping a position the gesture did not move", async () => {
+  const { card, spy, handle } = await armed(imageCard("/a-2x1.png", 20));
+  const grip = rectInLayer(card, handle);
+  const from = { x: grip.left + grip.width / 2, y: grip.top + grip.height / 2 };
+
+  await drag(card, handle, [from, { x: from.x + 80, y: from.y + 40 }]);
+
+  expect(spy.geometries).toHaveLength(1);
+  expect(spy.geometries[0]?.index).toBe(0);
+  expect(spy.geometries[0]?.geometry.position).toEqual({ left: 0, top: 0 });
+  expect(spy.geometries[0]?.geometry.width).toBeGreaterThan(20);
+  expect(spy.geometries[0]?.geometry).not.toHaveProperty("height");
 });

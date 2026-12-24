@@ -4,8 +4,8 @@ import type {
   StateIconConfig,
   StateLabelConfig,
 } from "./config";
+import { DEFAULT_IMAGE_WIDTH, ratioIsForced } from "./element-box";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "./element-size";
-import { DEFAULT_IMAGE_WIDTH } from "./image-box";
 import type { ElementActions } from "./types";
 
 /**
@@ -14,7 +14,7 @@ import type { ElementActions } from "./types";
  *
  * It lives at the root rather than under `editor/` because both sides read it
  * and neither may import the other — `card/` never imports `editor/`, and the
- * reverse holds too. `image-box.ts` and its `ratioIsForced` are the precedent.
+ * reverse holds too. `element-box.ts` and its `ratioIsForced` are the precedent.
  *
  * Three places read it, and they must never disagree:
  *
@@ -46,8 +46,16 @@ export interface ElementKind<C extends ElementConfig> {
    * themselves through `ElementSize` — `clamp(min px, ratio cqw, max px)`, which
    * is not a box, and which a handle would have to pick one of three numbers
    * from. That is a different design.
+   *
+   * "Does this element have a box?" is asked here and nowhere else — see
+   * `isBoxed` in `element-geometry.ts`.
    */
   resizable?: true;
+  /**
+   * Whether this config imposes the box's ratio, so that its height is not
+   * drawn. Absent, the two numbers are always free.
+   */
+  lockRatio?(config: C): boolean;
 }
 
 /**
@@ -79,6 +87,7 @@ export const IMAGE_KIND: ElementKind<ImageElementConfig> = {
    */
   defaultActions: { tap_action: { action: "none" } },
   resizable: true,
+  lockRatio: ratioIsForced,
 };
 
 /** The kinds we implement. A new one is added here and nowhere else. */

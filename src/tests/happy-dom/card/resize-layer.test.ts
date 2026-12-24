@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { createResizeController } from "../../../card/resize-layer";
-import type { ImageBox, LiveCameraKeys } from "../../../image-box";
+import type { ElementBox, LiveCameraKeys } from "../../../element-box";
 import type { Anchor, Position } from "../../../position";
 import type { Grip } from "../../../resize-box";
 
@@ -18,7 +18,7 @@ const setup = (options?: {
   box?: { x: number; y: number; width: number; height: number };
   /** The intrinsic ratio the stubbed image holds while height is auto. */
   intrinsic?: number;
-  config?: ImageBox & LiveCameraKeys;
+  config?: ElementBox & LiveCameraKeys;
   anchor?: Anchor;
   position?: Position;
   grip?: Grip;
@@ -73,7 +73,7 @@ const setup = (options?: {
     } as DOMRect;
   };
 
-  const commits: { index: number; box: ImageBox; position?: Position }[] = [];
+  const commits: { index: number; box: ElementBox; position?: Position }[] = [];
   const stretches: (boolean | undefined)[] = [];
 
   const controller = createResizeController({
@@ -142,7 +142,7 @@ describe("createResizeController", () => {
     h.send("pointermove", 160, 80);
     h.send("pointerup", 160, 80);
 
-    const box = h.commits[0]?.box as ImageBox;
+    const box = h.commits[0]?.box as ElementBox;
     // 160x80 in pixels -> 40% of 400 wide. Keep-ratio, so no height is stored.
     expect(box.width).toBeCloseTo(40, 6);
     expect("height" in box).toBe(false);
@@ -170,7 +170,7 @@ describe("createResizeController", () => {
     expect(h.wrapper.style.height).toBe("");
 
     h.send("pointerup", 200, 100, { shiftKey: false });
-    const reLockedBox = h.commits[0]?.box as ImageBox;
+    const reLockedBox = h.commits[0]?.box as ElementBox;
     expect("height" in reLockedBox).toBe(false);
   });
 
@@ -180,7 +180,7 @@ describe("createResizeController", () => {
     h.send("pointermove", 200, 100, { shiftKey: true });
     h.send("pointerup", 200, 100, { shiftKey: true });
 
-    const box = h.commits[0]?.box as ImageBox;
+    const box = h.commits[0]?.box as ElementBox;
     expect(box.height).toBeDefined();
   });
 
@@ -192,7 +192,7 @@ describe("createResizeController", () => {
     h.send("pointermove", 200, 70);
     h.send("pointerup", 200, 70);
 
-    const box = h.commits[0]?.box as ImageBox;
+    const box = h.commits[0]?.box as ElementBox;
     expect(box.height).toBeCloseTo(20 * 1.8, 6);
   });
 
@@ -259,7 +259,7 @@ describe("createResizeController", () => {
     expect(h.wrapper.style.height).toBe("");
 
     h.send("pointerup", 200, 100, { shiftKey: true });
-    const forcedBox = h.commits[0]?.box as ImageBox;
+    const forcedBox = h.commits[0]?.box as ElementBox;
     expect("height" in forcedBox).toBe(false);
   });
 
@@ -271,7 +271,7 @@ describe("createResizeController", () => {
     h.send("pointermove", 200, 70);
     h.send("pointerup", 200, 70);
 
-    const box = h.commits[0]?.box as ImageBox;
+    const box = h.commits[0]?.box as ElementBox;
     // Width went 80 -> 144, so k = 1.8 and the dormant height follows it.
     expect(box.width).toBeCloseTo(36, 6);
     expect(box.height).toBeCloseTo(54, 6);

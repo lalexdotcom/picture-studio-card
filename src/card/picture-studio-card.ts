@@ -17,7 +17,8 @@ import {
   PROBE_TYPE,
   stubConfig,
 } from "../config";
-import { effectiveBox, type ImageBox, imageBoxStyle } from "../image-box";
+import { type ElementBox, elementBoxStyle } from "../element-box";
+import { boxStyleOf, geometryOf, isBoxed } from "../element-geometry";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
@@ -268,11 +269,15 @@ export class PictureStudioCard extends LitElement {
     },
     getConfig: (index) => {
       const item = this._config?.items[index];
-      if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
+      if (!item || item.type !== "element" || !isBoxed(item.config)) return undefined;
       return item.config;
     },
     getWrapper: (index) => this._wrappers[index],
-    onCommit: (index, box, position) => activeEditor()?.patchBox(index, box, position),
+    onCommit: (index, box, position) => {
+      const held = geometryOf(this._config?.items[index]);
+      if (!held) return;
+      activeEditor()?.patchGeometry(index, { ...box, position: position ?? held.position });
+    },
     onStretch: (index, stretched) => {
       const child = this._elements[index] as (HTMLElement & { stretch?: boolean }) | undefined;
       if (child) child.stretch = stretched;
@@ -1155,7 +1160,7 @@ export class PictureStudioCard extends LitElement {
       wrapper.style.left = style.left;
       wrapper.style.transform = style.transform;
 
-      // The box, for the one kind that has one. It goes here rather than on the
+      // The box, for the kinds that have one. It goes here rather than on the
       // element because `.item` is `width: max-content`, and a percentage width
       // on a child of a max-content box is cyclic — CSS resolves it as `auto`, so
       // an element sizing itself in % simply would not. The wrapper is ours.
@@ -1163,8 +1168,8 @@ export class PictureStudioCard extends LitElement {
       // Inline style rather than a class: the size is a number from the config,
       // not one of a fixed set of classes, so it cannot be expressed as a
       // selector anyway.
-      if (item.type === "element" && item.config.type === "image") {
-        const box = imageBoxStyle(effectiveBox(item.config));
+      if (item.type === "element" && isBoxed(item.config)) {
+        const box = boxStyleOf(item.config);
         wrapper.style.width = box.width;
         wrapper.style.height = box.height;
         wrapper.style.maxHeight = box.maxHeight;
@@ -1277,7 +1282,7 @@ export class PictureStudioCard extends LitElement {
    * laid out — exactly as `reanchor` and `measureImageHeight` answer, and the
    * caller then commits the box alone.
    */
-  refit(index: number, box: ImageBox): Position | undefined {
+  refit(index: number, box: ElementBox): Position | undefined {
     const item = this._config?.items[index];
     const wrapper = this._wrappers[index];
     const layer = this._layer;
@@ -1291,7 +1296,7 @@ export class PictureStudioCard extends LitElement {
     const leftPx = toPx(item.position.left, container.width, before.width, axisOffset(anchor, "x"));
     const topPx = toPx(item.position.top, container.height, before.height, axisOffset(anchor, "y"));
 
-    const style = imageBoxStyle(box);
+    const style = elementBoxStyle(box);
     const saved = {
       width: wrapper.style.width,
       height: wrapper.style.height,
@@ -1365,20 +1370,20 @@ export class PictureStudioCard extends LitElement {
                     // The key is never constructed, rather than constructed and
                     // deleted: its presence IS the mode, and `"height" in config`
                     // is what every reader asks. The width can be read straight
-                    // off the config because `normalizeImageBox` already ran on
+                    // off the config because `normalizeElementBox` already ran on
                     // it at load — config.ts spreads it into every image element.
-                    const box: ImageBox = { width: item.config.width };
+                    const box: ElementBox = { width: item.config.width };
                     // Dropping the height changes it, so the item would move
                     // under any anchor whose vertical offset is not zero — and
                     // under `auto` it moves whatever the coordinate is. `refit`
                     // holds the top-left, and box and position travel in one
-                    // write for the reason `patchBox` states: two commits would
-                    // render the new box against the old coordinates for a frame.
-                    activeEditor()?.patchBox(
-                      ev.detail.index,
-                      box,
-                      this.refit(ev.detail.index, box),
-                    );
+                    // write for the reason `patchGeometry` states: two commits
+                    // would render the new box against the old coordinates for a
+                    // frame.
+                    activeEditor()?.patchGeometry(ev.detail.index, {
+                      ...box,
+                      position: this.refit(ev.detail.index, box) ?? item.position,
+                    });
                   }}
                 ></picture-studio-toolbar>
               `

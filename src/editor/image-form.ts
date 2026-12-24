@@ -1,7 +1,7 @@
 import { html } from "lit";
 import type { ImageElementConfig } from "../config";
+import { ratioIsForced } from "../element-box";
 import { defaultActionName, IMAGE_KIND } from "../element-kinds";
-import { ratioIsForced } from "../image-box";
 import { localizeOwn } from "../strings";
 import type { KindForm, KindFormContext } from "./element-form";
 import {

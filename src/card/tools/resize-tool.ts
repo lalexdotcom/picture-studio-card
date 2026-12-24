@@ -1,4 +1,4 @@
-import { ratioIsForced } from "../../image-box";
+import { ratioIsForced } from "../../element-box";
 import type { Grip } from "../../resize-box";
 import { createResizeController, type ResizeHit, type ResizeOptions } from "../resize-layer";
 

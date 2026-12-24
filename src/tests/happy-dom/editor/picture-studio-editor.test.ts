@@ -1317,7 +1317,7 @@ describe("which container moves, and on which trigger", () => {
   });
 });
 
-describe("patchBox", () => {
+describe("patchGeometry", () => {
   const imageConfig = (
     box: Record<string, unknown> = { width: 20 },
     extra: Record<string, unknown> = {},
@@ -1347,33 +1347,36 @@ describe("patchBox", () => {
     return { el, emitted, last: () => emitted.at(-1) as PictureStudioConfig };
   };
 
+  /** The position `imageConfig` holds, parsed. */
+  const position = { left: 10, top: 10 };
+
   const firstItem = (config: PictureStudioConfig) => config.items[0] as ElementItem;
 
   it("writes the width into the item's own config", async () => {
     const h = await mountImage();
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchGeometry(0, { position, width: 42 });
     expect(firstItem(h.last()).config).toMatchObject({ width: 42 });
   });
 
   it("omits height rather than setting it to undefined, so keep-ratio survives", async () => {
-    // `"height" in config` is the predicate normalizeImageBox, effectiveBox and
+    // `"height" in config` is the predicate normalizeElementBox, effectiveBox and
     // the form all read. A key present with an undefined value reads as a
     // height that is there and is not a number.
     const h = await mountImage();
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchGeometry(0, { position, width: 42 });
     expect("height" in firstItem(h.last()).config).toBe(false);
   });
 
   it("removes a height that was there when the new box has none", async () => {
     const h = await mountImage(imageConfig({ width: 20, height: 30 }));
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchGeometry(0, { position, width: 42 });
     expect("height" in firstItem(h.last()).config).toBe(false);
   });
 
   it("writes box and position in a single commit", async () => {
     const h = await mountImage();
     const before = h.emitted.length;
-    h.el.patchBox(0, { width: 42, height: 21 }, { left: 10, top: 20 });
+    h.el.patchGeometry(0, { position: { left: 10, top: 20 }, width: 42, height: 21 });
     expect(h.emitted.length - before).toBe(1);
     expect(firstItem(h.last()).config).toMatchObject({ width: 42, height: 21 });
     // _reemit passes the config through storedConfig, which serialises Position
@@ -1383,7 +1386,7 @@ describe("patchBox", () => {
 
   it("leaves the position alone when the gesture did not move the box", async () => {
     const h = await mountImage();
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchGeometry(0, { position, width: 42 });
     // _reemit passes the config through storedConfig, which serialises Position
     // numbers to StoredPosition strings — "10%" not 10.
     expect(firstItem(h.last()).position).toEqual({ left: "10%", top: "10%" });
@@ -1393,7 +1396,7 @@ describe("patchBox", () => {
     const h = await mountImage(
       imageConfig({ width: 20 }, { image: "/a.png", tap_action: { action: "none" } }),
     );
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchGeometry(0, { position, width: 42 });
     expect(firstItem(h.last()).config).toMatchObject({
       image: "/a.png",
       tap_action: { action: "none" },
@@ -1410,7 +1413,7 @@ describe("patchBox", () => {
       items: [{ type: "element", position: { top: "0%", left: "0%" }, config: { type: "nope" } }],
     } as unknown as PictureStudioConfig);
     const before = h.emitted.length;
-    h.el.patchBox(0, { width: 42 });
+    h.el.patchGeometry(0, { position, width: 42 });
     expect(h.emitted.length).toBe(before);
   });
 });

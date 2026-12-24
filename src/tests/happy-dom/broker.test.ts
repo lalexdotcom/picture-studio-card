@@ -11,7 +11,7 @@ import {
 
 const channel = (): EditorChannel => ({
   patchPosition: () => undefined,
-  patchBox: () => undefined,
+  patchGeometry: () => undefined,
   patchAnchor: () => undefined,
   select: () => undefined,
   selectedIndex: () => undefined,

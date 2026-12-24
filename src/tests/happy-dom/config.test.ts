@@ -17,8 +17,8 @@ import {
   storedConfig,
   stubConfig,
 } from "../../config";
+import { DEFAULT_IMAGE_WIDTH } from "../../element-box";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE, type ElementSize } from "../../element-size";
-import { DEFAULT_IMAGE_WIDTH } from "../../image-box";
 
 const itemAt = (config: PictureStudioConfig, index: number): PictureItem => {
   const item = config.items[index];

@@ -118,7 +118,7 @@ describe("a real change", () => {
     let selected: number | undefined = 1;
     const editor: EditorChannel = {
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => selected,
@@ -264,7 +264,7 @@ describe("visibility probes", () => {
 
   const EDITOR_STUB: EditorChannel = {
     patchPosition: () => {},
-    patchBox: () => {},
+    patchGeometry: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
@@ -385,7 +385,7 @@ describe("the condition marker", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -476,7 +476,7 @@ describe("editing flag on element rebuild", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -631,7 +631,7 @@ describe("hui-error-badge display in editing mode", () => {
       card.preview = true;
       releaseEditor = registerEditor({
         patchPosition: () => {},
-        patchBox: () => {},
+        patchGeometry: () => {},
         patchAnchor: () => {},
         select: () => {},
         selectedIndex: () => undefined,
@@ -1166,7 +1166,7 @@ describe("the toolbar", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -1197,11 +1197,11 @@ describe("the toolbar", () => {
         },
       ],
     });
-    let recorded: { index: number; box: Record<string, unknown> } | undefined;
+    let recorded: { index: number; geometry: Record<string, unknown> } | undefined;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: (index, box) => {
-        recorded = { index, box: box as unknown as Record<string, unknown> };
+      patchGeometry: (index, geometry) => {
+        recorded = { index, geometry: geometry as unknown as Record<string, unknown> };
       },
       patchAnchor: () => {},
       select: () => {},
@@ -1220,9 +1220,9 @@ describe("the toolbar", () => {
     expect(recorded).toBeDefined();
     if (recorded === undefined) return; // narrow so the assertions below need no !
     expect(recorded.index).toBe(0);
-    // The key must be absent — `"height" in box` is the predicate every reader
+    // The key must be absent — `"height" in geometry` is the predicate every reader
     // uses. `{ height: undefined }` would pass the value check and break the mode.
-    expect("height" in recorded.box).toBe(false);
+    expect("height" in recorded.geometry).toBe(false);
   });
 });
 
@@ -1264,7 +1264,7 @@ describe("the header", () => {
 describe("the preview reserves the height of the one it replaces", () => {
   const editorChannel = (): EditorChannel => ({
     patchPosition: () => {},
-    patchBox: () => {},
+    patchGeometry: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
@@ -1542,12 +1542,12 @@ describe("resize handles", () => {
   const editing = async (config: unknown = HANDLED) => {
     installHelpers();
     const card = await mountCard(config);
-    const boxes: { index: number; box: unknown }[] = [];
+    const geometries: { index: number; geometry: unknown }[] = [];
     const selections: (number | undefined)[] = [];
     let selected: number | undefined = 0;
     releaseEditor = registerEditor({
       patchPosition: () => undefined,
-      patchBox: (index, box) => boxes.push({ index, box }),
+      patchGeometry: (index, geometry) => geometries.push({ index, geometry }),
       patchAnchor: () => undefined,
       select: (index) => {
         selected = index;
@@ -1560,7 +1560,7 @@ describe("resize handles", () => {
     notifyEditors();
     await card.updateComplete;
     await flush();
-    return { card, boxes, selections };
+    return { card, geometries, selections };
   };
 
   it("builds eight handles on the image and none on the icon", async () => {

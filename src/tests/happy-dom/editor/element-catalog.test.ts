@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 import { elementCatalog, elementLabel, stubElementConfig } from "../../../editor/element-catalog";
+import { DEFAULT_IMAGE_WIDTH } from "../../../element-box";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "../../../element-size";
-import { DEFAULT_IMAGE_WIDTH } from "../../../image-box";
 
 describe("elementCatalog", () => {
   it("offers all three kinds, icon first", () => {

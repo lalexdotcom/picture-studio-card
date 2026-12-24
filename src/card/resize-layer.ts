@@ -1,4 +1,9 @@
-import { type ImageBox, imageBoxStyle, type LiveCameraKeys, ratioIsForced } from "../image-box";
+import {
+  type ElementBox,
+  elementBoxStyle,
+  type LiveCameraKeys,
+  ratioIsForced,
+} from "../element-box";
 import {
   type Anchor,
   type AxisBounds,
@@ -36,8 +41,8 @@ export interface ResizeOptions {
   getSurface(): HTMLElement | null;
   getAnchor(index: number): Anchor;
   getPosition(index: number): Position;
-  getConfig(index: number): (ImageBox & LiveCameraKeys) | undefined;
-  onCommit(index: number, box: ImageBox, position?: Position): void;
+  getConfig(index: number): (ElementBox & LiveCameraKeys) | undefined;
+  onCommit(index: number, box: ElementBox, position?: Position): void;
   onStretch?(index: number, stretched: boolean | undefined): void;
   /**
    * Called once per applied frame, after the wrapper's pixels are written — and
@@ -241,7 +246,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // Dropped for the length of the gesture. `max-height: 100%` guards the
     // image file's own ratio — image spec decision 5's channel 3 — and would
     // otherwise cap the drag against the background's height with nothing on
-    // screen to explain the ceiling. `imageBoxStyle` puts it back at the commit.
+    // screen to explain the ceiling. `elementBoxStyle` puts it back at the commit.
     hit.element.style.maxHeight = "";
 
     ev.preventDefault();
@@ -494,7 +499,7 @@ export const createResizeController = (options: ResizeOptions) => {
       s.x.trailing === undefined ? s.storedWidth : percentOfContainer(s.x.size, surfaceBox.width);
     const height = committedHeight(s, surfaceBox.height, stretched, scale);
 
-    const box: ImageBox = height === undefined ? { width } : { width, height };
+    const box: ElementBox = height === undefined ? { width } : { width, height };
 
     // Read off the state rather than recomputed: `apply` wrote it under the mode
     // that was live on the last frame, and asking again here would mean asking
@@ -541,7 +546,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // geometry is identical, so there is no flash, and a commit that Home
     // Assistant coalesces would otherwise leave raw pixels on screen.
     const style = positionStyle(position, s.anchor);
-    const drawn = imageBoxStyle(box);
+    const drawn = elementBoxStyle(box);
     s.hit.element.style.left = style.left;
     s.hit.element.style.top = style.top;
     s.hit.element.style.transform = style.transform;

@@ -1,20 +1,20 @@
 import { parsePercent } from "./position";
 
 /**
- * An image element's box, both numbers a percentage of the background: `width`
- * of its width, `height` of its height.
+ * An element's box, both numbers a percentage of the background: `width` of its
+ * width, `height` of its height.
  *
- * **`height` absent IS the keep-ratio mode**, rendered as `height: auto` so the
- * browser holds the image's natural ratio exactly, for free, whatever the
- * background is. There is deliberately no boolean beside it: a checkbox *and* a
- * height would be two sources for one fact, and a hand-written YAML would
- * eventually make them contradict each other.
+ * **On an image, `height` absent IS the keep-ratio mode**, rendered as
+ * `height: auto` so the browser holds the image's natural ratio exactly, for
+ * free, whatever the background is. There is deliberately no boolean beside it:
+ * a checkbox *and* a height would be two sources for one fact, and a
+ * hand-written YAML would eventually make them contradict each other.
  *
  * The editor's checkbox is therefore derived, never stored — and it survives its
  * own removal: at sub-project 2 keep-ratio becomes the constrained default of the
  * corner handle, and nothing here changes.
  */
-export interface ImageBox {
+export interface ElementBox {
   width: number;
   height?: number;
 }
@@ -38,9 +38,16 @@ const positivePercent = (raw: unknown): number | undefined => {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 };
 
-export const normalizeImageBox = (raw: Record<string, unknown>): ImageBox => {
-  const width = positivePercent(raw.width) ?? DEFAULT_IMAGE_WIDTH;
-  const height = positivePercent(raw.height);
+/**
+ * `defaults` is the kind's own box, what each number falls back to when the
+ * config holds none that can be drawn. A height absent from both stays absent.
+ */
+export const normalizeElementBox = (
+  raw: Record<string, unknown>,
+  defaults: ElementBox,
+): ElementBox => {
+  const width = positivePercent(raw.width) ?? defaults.width;
+  const height = positivePercent(raw.height) ?? defaults.height;
   // The key is omitted rather than set to undefined: `"height" in config` is the
   // predicate the form's checkbox and the card's fit mode both read.
   return height === undefined ? { width } : { width, height };
@@ -58,8 +65,8 @@ export const normalizeImageBox = (raw: Record<string, unknown>): ImageBox => {
  * It bounds the render, never the config — it stores nothing and undoes itself
  * the moment the width changes.
  */
-export const imageBoxStyle = (
-  box: ImageBox,
+export const elementBoxStyle = (
+  box: ElementBox,
 ): { width: string; height: string; maxHeight: string } =>
   box.height === undefined
     ? { width: `${box.width}%`, height: "", maxHeight: "100%" }
@@ -85,10 +92,11 @@ export interface LiveCameraKeys {
  * a box asked to be 196×49, the container came out 196×110.3 and
  * `ha-camera-stream` 196×0.
  *
- * **One predicate, four readers.** The card writes the box from it, the element
- * picks its fit mode from it, the form disables its checkbox from it, and
- * `applyLiveCameraRatio` gates its ratio correction on it. Four copies of this
- * condition would eventually disagree, and the disagreement would be invisible:
+ * **One predicate, four readers.** The card writes the box from it (it is the
+ * image kind's `lockRatio`), the element picks its fit mode from it, the form
+ * disables its checkbox from it, and `applyLiveCameraRatio` gates its ratio
+ * correction on it. Four copies of this condition would eventually disagree, and
+ * the disagreement would be invisible:
  * each of the four is correct on its own.
  */
 export const ratioIsForced = (config: LiveCameraKeys): boolean =>
@@ -103,7 +111,7 @@ export const ratioIsForced = (config: LiveCameraKeys): boolean =>
  * dropping the key here would delete it from the user's YAML, and a round trip
  * through the editor would silently cost them a value they set.
  */
-export const effectiveBox = (config: ImageBox & LiveCameraKeys): ImageBox =>
+export const effectiveBox = (config: ElementBox & LiveCameraKeys): ElementBox =>
   ratioIsForced(config) ? { width: config.width } : config;
 
 /**
@@ -130,8 +138,8 @@ export const effectiveBox = (config: ImageBox & LiveCameraKeys): ImageBox =>
  * one number to another can only be the field.
  */
 export const mustHoldTopLeft = (
-  prev: ImageBox & LiveCameraKeys,
-  next: ImageBox & LiveCameraKeys,
+  prev: ElementBox & LiveCameraKeys,
+  next: ElementBox & LiveCameraKeys,
 ): boolean => {
   if (next.width !== prev.width) return false;
   if (prev.height !== undefined && next.height !== undefined && next.height !== prev.height) {

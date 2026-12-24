@@ -6,6 +6,7 @@ import {
   normalizeIconChrome,
   normalizeLabelChrome,
 } from "./chrome";
+import { DEFAULT_IMAGE_WIDTH, type ElementBox, normalizeElementBox } from "./element-box";
 import {
   DEFAULT_ICON_SIZE,
   DEFAULT_LABEL_SIZE,
@@ -13,7 +14,6 @@ import {
   isDefaultElementSize,
   normalizeElementSize,
 } from "./element-size";
-import { DEFAULT_IMAGE_WIDTH, type ImageBox, normalizeImageBox } from "./image-box";
 import {
   type Anchor,
   DEFAULT_POSITION,
@@ -145,7 +145,7 @@ export type PictureItem = BadgeItem | ElementItem | UnknownItem;
  * nothing by itself. The card's own config carries both, in two sections, and
  * this mirrors it rather than inventing a clearer arrangement that would disagree.
  */
-export interface ImageElementConfig extends ImageBox {
+export interface ImageElementConfig extends ElementBox {
   type: "image";
   image?: ImageSource;
   dark_mode_image?: ImageSource;
@@ -381,7 +381,7 @@ export const normalizeElementConfig = (
     return {
       ...raw,
       type: "image",
-      ...normalizeImageBox(raw),
+      ...normalizeElementBox(raw, { width: DEFAULT_IMAGE_WIDTH }),
     } as ImageElementConfig;
   }
   // Unreachable: normalizeConfig checks the kind before calling, because only it

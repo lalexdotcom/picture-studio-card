@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing } from "lit";
 import type { PictureItem } from "../config";
-import { ratioIsForced } from "../image-box";
+import { ratioIsForced } from "../element-box";
 import { ANCHOR_OFFSETS, type Anchor } from "../position";
 import { localizeOwn } from "../strings";
 import type { HomeAssistant } from "../types";
