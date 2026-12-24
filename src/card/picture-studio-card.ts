@@ -90,17 +90,6 @@ const badgeSource = (config: BadgeConfig): string => {
 };
 
 /**
- * A badge type Home Assistant cannot build, used to make its factory fail on
- * purpose. See `_createChild`.
- *
- * Spelled out rather than made unprintable: the failure is logged by Home
- * Assistant as `console.error(kind, config.type, err)`, so an error line in the
- * user's console names whoever caused it instead of appearing to be a fault in
- * their own configuration.
- */
-const PRIMING_TYPE = "picture-studio-priming";
-
-/**
  * The height the editor's preview last occupied, kept across the rebuild that
  * every commit triggers.
  *
@@ -245,8 +234,6 @@ export class PictureStudioCard extends LitElement {
   /** Indexed like _wrappers; a hole where the item carries no conditions. */
   private _probes: (ProbeElement | undefined)[] = [];
   private _renderedTypes: string[] = [];
-  /** One subscription is enough, however many items are waiting on the class. */
-  private _awaitingErrorBadge = false;
   /** Released when the card stops editing; see the broker's card registry. */
   private _unregisterCard?: () => void;
   private _unsubscribe?: () => void;
@@ -1011,23 +998,9 @@ export class PictureStudioCard extends LitElement {
         // One verdict, two channels: the badge drawn on the picture and the console
         // line reported beside it below.
         const message = `Unsupported badge type: ${type}`;
-        // Upstream hole (create-badge-element.ts, frontend 20260729.6): `error` is
-        // in ALWAYS_LOADED_TYPES but hui-error-badge is never statically imported
-        // there, so the always-loaded branch calls setConfig on an unregistered
-        // element — throwing on a cold dashboard. HA itself always reaches error
-        // badges through createErrorBadgeElement, which is guarded and performs its
-        // own dynamic import.
-        // Filed upstream: https://github.com/home-assistant/frontend/issues/53721
-        // Delete this guard, _primeErrorBadge, _awaitingErrorBadge and PRIMING_TYPE
-        // once the fixed frontend is inside this card's minimum Home Assistant.
-        if (!customElements.get(ERROR_BADGE_TAG)) return this._primeErrorBadge(helpers);
-        // Built by hand rather than asked of helpers.createBadgeElement, and that
-        // is the whole point: `error` is an always-loaded type, so the factory
-        // routes it straight back through the unguarded branch described above.
-        // When that branch fails, Home Assistant does not throw — it catches and
-        // returns an error badge carrying its own internal message, so our verdict
-        // on the user's badge would silently read "n.setConfig is not a function".
-        // These two lines are what HA's own _createElement runs anyway.
+        // Registered by now: Home Assistant's badge factory imports hui-error-badge
+        // since 2026.9, this card's minimum, and the factory came with the helpers.
+        // These two lines are what its own _createElement runs.
         try {
           const errorBadge = document.createElement(ERROR_BADGE_TAG) as HTMLElement &
             LovelaceBadgeElement;
@@ -1036,14 +1009,8 @@ export class PictureStudioCard extends LitElement {
             error: message,
             origConfig: item.config,
           } as never);
-          // Reported below the guard, so a cold dashboard writes one line and not
-          // two: this method runs twice for the same item — once to refuse and
-          // prime, once after the class lands — and only the second pass gets
-          // here. Reported by the refusal rather than by _primeErrorBadge, because
-          // the refusal is permanent and that method is not: logging there would
-          // take the console channel down with the workaround the day upstream
-          // ships its fix. Home Assistant's own shape, `(kind, config.type,
-          // error)`, and like Home Assistant it repeats on every rebuild.
+          // Home Assistant's own shape, `(kind, config.type, error)`, and like Home
+          // Assistant it repeats on every rebuild.
           //
           // Inside the try, and deliberately. A review proposed lifting it out, so
           // that what is drawn would not depend on a reporting call — but measured,
@@ -1051,17 +1018,11 @@ export class PictureStudioCard extends LitElement {
           // try escapes _createChild, aborts the forEach in _syncItems, and leaves
           // the whole card empty, where from in here the catch contains it to this
           // one item. Bigger blast radius for tidier semantics is not a bargain.
-          //
-          // The cost of this placement, accepted: a badge that can never be drawn,
-          // because the chunk never arrives, is never reported either.
           console.error("badge", type, new Error(message));
           return errorBadge;
         } catch {
-          // Unreachable by the guard above, and kept anyway: a hole is an honest
-          // failure, Home Assistant's internal message presented as our verdict is
-          // not. No retry is armed here — the class was registered a line ago, so
-          // there is nothing left to wait for, and re-arming would rebuild into
-          // this same failure forever.
+          // Kept for the day Home Assistant splits its chunks differently: a hole is
+          // an honest failure, and it stays with this one item.
           return undefined;
         }
       }
@@ -1091,65 +1052,6 @@ export class PictureStudioCard extends LitElement {
     // _flagElements keeps it right through the changes that rebuild nothing.
     this._flagElement(el);
     return el;
-  }
-
-  /**
-   * Make Home Assistant fetch hui-error-badge, and arrange for the item to be
-   * drawn once it lands. Returns undefined: until then the item is a hole.
-   *
-   * The module is fetched from exactly one place in Home Assistant's bundle —
-   * its internal createErrorBadgeElement — which is not exported. The only way
-   * in is the public badge factory, and it only reaches that routine by
-   * failing, hence a type built to be impossible to construct.
-   *
-   * The failure is genuine, so Home Assistant logs it — a line about a type
-   * nobody wrote, next to the caller's line about the badge that really is at
-   * fault. It is dropped, and only it: matching is on the type argument, never
-   * on the message text, because the text is Home Assistant's and may change
-   * while the sentinel is ours and cannot. The swap is undone in a `finally`,
-   * and the window it covers is one synchronous call, so nothing else can log
-   * inside it.
-   *
-   * Upstream: https://github.com/home-assistant/frontend/issues/53721
-   */
-  private _primeErrorBadge(helpers: Awaited<ReturnType<typeof window.loadCardHelpers>>): undefined {
-    const log = console.error;
-    console.error = (...args: unknown[]) => {
-      if (args[1] !== PRIMING_TYPE) log(...args);
-    };
-    try {
-      void helpers.createBadgeElement({ type: PRIMING_TYPE } as never);
-    } finally {
-      console.error = log;
-    }
-
-    if (!this._awaitingErrorBadge) {
-      this._awaitingErrorBadge = true;
-      void customElements.whenDefined(ERROR_BADGE_TAG).then(() => {
-        this._awaitingErrorBadge = false;
-        // A card removed from the document keeps its renderRoot, so `_layer` still
-        // resolves and the rebuild below would run: work nobody can see, plus a
-        // console line about a badge on a card that is gone.
-        //
-        // The flag is cleared first so nothing is left latched: a card put back
-        // into the document will build the badge, or prime again if the class is
-        // somehow still missing, on its next config change — which is the only
-        // thing that calls _syncItems. Reconnecting does not, so an item primed
-        // and then disconnected before the class landed stays a hole until then.
-        // Unreachable in practice: Home Assistant builds a new card element on
-        // every config change and on navigation, so the same element is never
-        // taken out and put back mid-flight.
-        if (!this.isConnected) return;
-        // requestUpdate would not reach the hole: `updated` only syncs items on a
-        // config change, and `_syncItems` only rebuilds when the shape changed —
-        // which it has not. Invalidating the shape is what reopens it. Safe here:
-        // `_renderedTypes = types` is assigned in the same synchronous block as
-        // the loop that called us, so it has already run by the time this fires.
-        this._renderedTypes = [];
-        void this._syncItems();
-      });
-    }
-    return undefined;
   }
 
   /**

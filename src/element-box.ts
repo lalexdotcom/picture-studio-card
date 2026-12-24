@@ -98,9 +98,9 @@ export interface LiveCameraKeys {
 /**
  * A live camera keeps its own proportions, whatever height the config asks for.
  *
- * Not our choice: `hui-image` holds its `.ratio` container for a stream, because
- * no `<img>` ever loads to settle `_lastImageHeight`, and that container ignores
- * an imposed height. Measured on frontend 20260729.6 against a real camera — in
+ * Not our choice: `hui-image` holds its `.ratio` container for a stream that has
+ * not started, and for good once it is given a ratio, which this card does. That
+ * container ignores an imposed height. Measured on frontend 20260729.6 against a real camera — in
  * a box asked to be 196×49, the container came out 196×110.3 and
  * `ha-camera-stream` 196×0.
  *

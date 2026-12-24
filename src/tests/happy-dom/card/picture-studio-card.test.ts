@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, rstest } from "@rstest/core";
+import { afterEach, beforeAll, describe, expect, it, rstest } from "@rstest/core";
 import type { EditorChannel } from "../../../broker";
 import { notifyEditors, registerEditor } from "../../../broker";
 import type { PictureStudioImage } from "../../../card/image-element";
@@ -696,289 +696,40 @@ describe("hui-error-badge display in editing mode", () => {
   });
 });
 
-describe("cold-start guard: hui-error-badge not yet registered", () => {
-  // happy-dom defines no Home Assistant element unless a test stubs one, so the
-  // undefined case is the natural state here — no stub needed. The defined case
-  // is what the last test in this block arranges; subsequent describe blocks then
-  // inherit that state and test the working path.
-  afterEach(() => {
-    document.body.replaceChildren();
-    installHelpers();
-  });
+describe("a refused badge while hui-error-badge does not exist", () => {
+  afterEach(() => installHelpers());
 
-  const makeHelpersForColdStart = () => {
-    const helpers = {
-      createHuiElement: (c: unknown) => {
-        const el = document.createElement(FAKE_TAG);
-        (el as { config?: unknown }).config = c;
-        return el;
-      },
-      createBadgeElement: (c: unknown) => {
-        const el = document.createElement(FAKE_TAG);
-        (el as { config?: unknown }).config = c;
-        return el;
-      },
-    };
-    (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => helpers;
-    return helpers;
-  };
-
-  const mountWithUnsupportedBadge = async (): Promise<{
-    card: PictureStudioCard;
-    helpers: ReturnType<typeof makeHelpersForColdStart>;
-  }> => {
-    if (!customElements.get(CARD_TAG)) installHelpers();
-    const helpers = makeHelpersForColdStart();
-    const card = document.createElement(CARD_TAG) as PictureStudioCard;
-    card.setConfig({
-      type: CARD_TYPE,
-      image: "/local/plan.png",
+  it("is a hole, and the items around it are drawn", async () => {
+    // Home Assistant loads the class with the helpers. This is the day it no
+    // longer does: one missing item, not an empty card. No earlier block may
+    // define the class, since nothing can undefine it.
+    expect(customElements.get("hui-error-badge")).toBeUndefined();
+    const at = { top: "10%", left: "10%" };
+    const card = await mountCard({
       items: [
-        { type: "badge", position: { top: "10%", left: "10%" }, config: { type: "state-label" } },
+        { type: "badge", position: at, config: { type: "state-label" } },
+        { type: "badge", position: at, config: { type: "entity", entity: "light.a" } },
       ],
     });
-    document.body.append(card);
-    await card.updateComplete;
-    await flush();
-    return { card, helpers };
-  };
-
-  // Failure text recorded before fix (runner F01):
-  // "expected [ …(1) ] to have a length of +0 but got 1"
-  it("renders nothing for an unsupported badge when hui-error-badge is not registered", async () => {
-    const { card } = await mountWithUnsupportedBadge();
-    // No wrapper is added to the layer when _createChild returns undefined.
-    expect(wrappers(card)).toHaveLength(0);
-  });
-
-  // Failure text recorded before fix (runner F02):
-  // "expected [ …(1) ] to have a length of +0 but got 1" (wrappers assertion;
-  // the "not called with error" assertion is never reached under the current code)
-  it("makes a priming call whose result is discarded, not what gets rendered", async () => {
-    const { helpers } = await mountWithUnsupportedBadge();
-    const spy = rstest.spyOn(helpers, "createBadgeElement");
-    // Re-trigger a fresh mount so the spy is in place before the call.
-    const card2 = document.createElement(CARD_TAG) as PictureStudioCard;
-    card2.setConfig({
-      type: CARD_TYPE,
-      image: "/local/plan.png",
-      items: [
-        { type: "badge", position: { top: "10%", left: "10%" }, config: { type: "state-label" } },
-      ],
-    });
-    document.body.append(card2);
-    await card2.updateComplete;
-    await flush();
-    // The priming call was made (to route through the guarded path and trigger the
-    // dynamic import of hui-error-badge). Its result was discarded, not rendered.
-    // The type is asserted literally: Home Assistant logs it to the console, so
-    // this string is what tells a user which card caused the error line.
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ type: "picture-studio-priming" }));
-    expect(wrappers(card2)).toHaveLength(0);
-    // The call was NOT our error config — that badge is exactly what we refused.
-    expect(spy).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
-  });
-
-  // Home Assistant logs every factory call it cannot satisfy, and always in the
-  // same shape: console.error(kind, config.type, error). This stub reproduces it,
-  // and emits a second, unrelated line inside the same call so the filter has
-  // something to let through.
-  const mountWithLoggingHelpers = async (): Promise<{
-    card: PictureStudioCard;
-    seen: unknown[][];
-    installed: (...args: unknown[]) => void;
-    after: unknown;
-  }> => {
-    if (!customElements.get(CARD_TAG)) installHelpers();
-    const helpers = {
-      createHuiElement: (c: unknown) => {
-        const el = document.createElement(FAKE_TAG);
-        (el as { config?: unknown }).config = c;
-        return el;
-      },
-      createBadgeElement: (c: unknown) => {
-        if ((c as Record<string, unknown>).type === "picture-studio-priming") {
-          console.error("badge", "unrelated", new Error("Unknown type encountered: unrelated"));
-          console.error(
-            "badge",
-            "picture-studio-priming",
-            new Error("Unknown type encountered: picture-studio-priming"),
-          );
-        }
-        const el = document.createElement(FAKE_TAG);
-        (el as { config?: unknown }).config = c;
-        return el;
-      },
-    };
-    (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => helpers;
-
-    const seen: unknown[][] = [];
-    const original = console.error;
-    const installed = (...args: unknown[]) => {
-      seen.push(args);
-    };
-    console.error = installed;
-    try {
-      const card = document.createElement(CARD_TAG) as PictureStudioCard;
-      card.setConfig({
-        type: CARD_TYPE,
-        image: "/local/plan.png",
-        items: [
-          { type: "badge", position: { top: "10%", left: "10%" }, config: { type: "state-label" } },
-        ],
-      });
-      document.body.append(card);
-      await card.updateComplete;
-      await flush();
-      // Read inside the try: the finally below is the test harness putting the
-      // console back, and it would mask whether the card had already done so.
-      return { card, seen, installed, after: console.error };
-    } finally {
-      console.error = original;
-    }
-  };
-
-  // Failure text recorded against the verdict reported beside the guard rather
-  // than beside the drawn badge (runner F18): "expected [ [ 'badge',
-  // 'state-label', …(1) ] ] to have a length of +0 but got 1" — the priming pass
-  // wrote the line too.
-  it("drops the priming line and stays quiet until the badge can be drawn", async () => {
-    const { seen } = await mountWithLoggingHelpers();
-    // The class never lands in this stub, so the badge is never drawn and there is
-    // nothing to report yet.
-    expect(seen.filter((args) => args[1] === "state-label")).toHaveLength(0);
-    // And Home Assistant's line about our own sentinel never reaches the console.
-    expect(seen.some((args) => args[1] === "picture-studio-priming")).toBe(false);
-  });
-
-  // Guards the opposite defect of the test above — a filter wide enough to eat
-  // lines that are not ours. Failure text recorded against a wrapper that drops
-  // everything (runner F16): "expected [] to have a length of 1 but got +0"
-  it("lets every other line through untouched", async () => {
-    const { seen } = await mountWithLoggingHelpers();
-    const others = seen.filter((args) => args[1] === "unrelated");
-    expect(others).toHaveLength(1);
-    expect((others[0]?.[2] as Error | undefined)?.message).toBe(
-      "Unknown type encountered: unrelated",
-    );
-  });
-
-  // Failure text recorded against a swap with no restore (runner F16):
-  // "expected false to be true // Object.is equality"
-  it("puts console.error back once the priming call returns", async () => {
-    const { installed, after } = await mountWithLoggingHelpers();
-    expect(after === installed).toBe(true);
-  });
-
-  // Run last in this block: customElements.define is permanent, so subsequent
-  // describe blocks (which test the "class available" path) inherit the definition.
-  //
-  // Failure text recorded before fix (runner F14):
-  // "expected [] to have a length of 1 but got +0" — the item stayed a hole forever.
-  // The test this replaced asserted requestUpdate had been called, which it had:
-  // green, and guarding nothing, because neither `updated`'s config gate nor
-  // `_syncItems`'s shape check lets a bare re-render reach the hole.
-  // Two properties in one test, and not by preference: customElements.define is
-  // permanent and happens here, so the moment the class lands can only be observed
-  // once. What lands must therefore be watched by every card that cares about it —
-  // the one still in the document, and the one taken out of it.
-  it("draws the refused badge once available, and leaves a removed card alone", async () => {
-    if (!customElements.get(CARD_TAG)) installHelpers();
-    makeHelpersForColdStart();
-
-    // entity-filter, not state-label: every earlier test in this block left a card
-    // holding a whenDefined subscription, and the define below wakes all of them.
-    // A type of its own is what lets the count assertion see only this card.
-    const seen: unknown[][] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => {
-      seen.push(args);
-    };
-    try {
-      const card = document.createElement(CARD_TAG) as PictureStudioCard;
-      card.setConfig({
-        type: CARD_TYPE,
-        image: "/local/plan.png",
-        items: [
-          {
-            type: "badge",
-            position: { top: "10%", left: "10%" },
-            config: { type: "entity-filter" },
-          },
-        ],
-      });
-      document.body.append(card);
-      await card.updateComplete;
-      await flush();
-      expect(wrappers(card)).toHaveLength(0);
-      // Nothing reported yet: this pass refused and primed, it drew nothing.
-      expect(seen.filter((args) => args[1] === "entity-filter")).toHaveLength(0);
-
-      // A second card, primed exactly like the first and then taken out of the
-      // document before the class lands. Its own type again, so its silence is
-      // its own and not inherited from a card another test left behind.
-      const removed = document.createElement(CARD_TAG) as PictureStudioCard;
-      removed.setConfig({
-        type: CARD_TYPE,
-        image: "/local/plan.png",
-        items: [
-          {
-            type: "badge",
-            position: { top: "10%", left: "10%" },
-            config: { type: "power-total" },
-          },
-        ],
-      });
-      document.body.append(removed);
-      await removed.updateComplete;
-      await flush();
-      removed.remove();
-
-      // Simulate the class landing — the dynamic import the priming call
-      // triggered, or another badge on the same dashboard having loaded the
-      // module. setConfig is part of the stub on purpose: the card builds its own
-      // error badge and calls it directly, so a bare HTMLElement would send every
-      // test in and after this block down the catch and assert nothing.
-      customElements.define(
-        "hui-error-badge",
-        class extends HTMLElement {
-          config?: unknown;
-          setConfig(config: unknown) {
-            this.config = config;
-          }
-        },
-      );
-      await flush();
-
-      expect(wrappers(card)).toHaveLength(1);
-      expect(drawn(card)?.config).toEqual(
-        expect.objectContaining({ type: "error", error: "Unsupported badge type: entity-filter" }),
-      );
-      // One line for one badge, across both passes of a cold load. _createChild
-      // runs twice for this item — once to refuse and prime, once after the class
-      // lands — and only the pass that draws reports.
-      //
-      // Failure text recorded against the verdict reported beside the guard
-      // (runner F18) — the assertion above it fires first: "expected [ [ 'badge',
-      // 'entity-filter', …(1) ] ] to have a length of +0 but got 1"
-      expect(seen.filter((args) => args[1] === "entity-filter")).toHaveLength(1);
-
-      // And the card that left the document did nothing at all. Its renderRoot
-      // outlives the removal, so without the isConnected guard the callback would
-      // rebuild it and report a badge nobody can see.
-      //
-      // Failure text recorded against the callback with no isConnected guard
-      // (runner F19): "expected [ [ 'badge', 'power-total', …(1) ] ] to have a
-      // length of +0 but got 1"
-      expect(seen.filter((args) => args[1] === "power-total")).toHaveLength(0);
-      expect(wrappers(removed)).toHaveLength(0);
-    } finally {
-      console.error = original;
-    }
+    expect(wrappers(card)).toHaveLength(1);
+    expect(drawn(card)?.config).toEqual({ type: "entity", entity: "light.a" });
   });
 });
 
 describe("a native badge type outside CORE_BADGES", () => {
+  beforeAll(() => {
+    if (customElements.get("hui-error-badge")) return;
+    customElements.define(
+      "hui-error-badge",
+      class extends HTMLElement {
+        config?: unknown;
+        setConfig(config: unknown) {
+          this.config = config;
+        }
+      },
+    );
+  });
+
   afterEach(() => {
     document.body.replaceChildren();
     installHelpers(); // restore the default loadCardHelpers stub
@@ -1059,25 +810,14 @@ describe("a native badge type outside CORE_BADGES", () => {
       error: "Unsupported badge type: state-label",
       origConfig: { type: "state-label" },
     });
-    // And it was never asked of the factory: `error` is an always-loaded type,
-    // whose branch in create-element-base is the one that fails on a cold
-    // dashboard, returning HA's internal message in place of ours.
+    // And it was never asked of the factory, whose failures come back as Home
+    // Assistant's own message in place of ours.
     expect(spy).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
   });
 
-  // The decoupling this guards: the console line used to be emitted from
-  // _primeErrorBadge, which only runs while hui-error-badge is unregistered. On a
-  // warm frontend — and on every frontend once upstream ships its fix — the card
-  // then reported nothing at all, silently losing the channel.
-  //
-  // Failure text recorded against the log living in _primeErrorBadge (runner F17):
-  // "expected undefined to be an instance of Error"
-  it("reports the verdict to the console even when no priming is needed", async () => {
+  it("reports the verdict to the console", async () => {
     if (!customElements.get(CARD_TAG)) installHelpers();
     makeTrackedHelpers();
-    // Registered by the cold-start block above, so _createChild takes the direct
-    // path and _primeErrorBadge never runs.
-    expect(customElements.get("hui-error-badge")).toBeDefined();
 
     const seen: unknown[][] = [];
     const original = console.error;

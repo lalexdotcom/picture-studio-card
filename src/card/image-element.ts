@@ -62,6 +62,15 @@ export const liveCameraRatioCache = new Map<string, string>();
 /**
  * Corrects `hui-image`'s aspect ratio for a live camera.
  *
+ * **Still needed on 2026.9, this card's minimum**, though what follows is fixed
+ * there (frontend#53810). Until a real stream sends its first frame, `hui-image`
+ * keeps its 16:9 container at `height: 0`, and the player inside it, sized in
+ * percentages, is zero pixels tall: its poster is hidden, and the item is an empty
+ * box that jumps to its shape when the video starts. With a ratio, the player takes
+ * its own height, and shows the camera's picture meanwhile. A camera with no real
+ * stream does not show the difference. Removed on 2026-12-24, and put back for
+ * that reason.
+ *
  * Verified on HA frontend **20260729.6**: with no `aspectRatio` given and
  * the camera not yet measured, `hui-image` falls back to a hard-coded
  * **56.25 % padding-bottom** (16:9). The camera served 600 × 410; the
@@ -83,11 +92,10 @@ export const liveCameraRatioCache = new Map<string, string>();
  *
  * **Guard:** we act only while `hui-image` is demonstrably guessing — its
  * 16:9 fallback. We read `padding-bottom / offsetWidth` from the open shadow
- * root and proceed only when the ratio is within 0.002 of 0.5625. When Home
- * Assistant derives the real ratio itself, that test stops matching and our
- * value never lands — the workaround retires itself rather than overriding
- * a proper fix. If you find yourself removing this guard or widening it,
- * stop and report instead.
+ * root and proceed only when the ratio is within 0.002 of 0.5625. Once the
+ * picture has loaded and Home Assistant has derived the real ratio itself, that
+ * test stops matching and our value never lands over a measured one. If you find
+ * yourself removing this guard or widening it, stop and report instead.
  *
  * **Cache:** `entity_picture` tokens rotate; the ratio does not. One
  * measurement per camera entity per page load.
