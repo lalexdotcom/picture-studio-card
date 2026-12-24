@@ -43,6 +43,8 @@
   ignore every tap. An empty action now counts as no action.
 - Resizing an item that sticks out of the picture, while pressing or releasing
   **Alt**, could store a negative size.
+- An image with `height: 0` in the YAML did not show at all. A height that cannot
+  be used is now ignored, and the image keeps its proportions.
 
 ## 1.6.0-beta.2 — 2026-12-23
 
