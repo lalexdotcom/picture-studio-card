@@ -65,6 +65,7 @@ const STRINGS = {
     aspect_ratio_hint: "16:9, 16x9, 1.78 or 56.25% — decimals use a point.",
     keep_ratio_restore: "Restore the image's proportions",
     element_hotspot: "Clickable area",
+    hotspot_no_interaction: "No valid interaction",
   },
   fr: {
     items: "Items",
@@ -123,6 +124,7 @@ const STRINGS = {
     aspect_ratio_hint: "16:9, 16x9, 1.78 ou 56.25% — les décimales s'écrivent avec un point.",
     keep_ratio_restore: "Rétablir les proportions de l'image",
     element_hotspot: "Zone cliquable",
+    hotspot_no_interaction: "Aucune interaction valide",
   },
 } as const;
 

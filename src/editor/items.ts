@@ -9,6 +9,7 @@ import {
 import { type Anchor, DEFAULT_ANCHOR, DEFAULT_POSITION, type Position } from "../position";
 import { localizeOwn, type StringKey } from "../strings";
 import type { BadgeConfig, HomeAssistant, VisibilityCondition } from "../types";
+import { hasNoValidInteraction } from "../valid-interaction";
 import { badgeIsBroken } from "./badge-existence";
 import { elementLabel } from "./element-catalog";
 
@@ -302,6 +303,13 @@ export const elementShowsNothing = (config: ElementConfig): boolean =>
 export const showsNothing = (item: PictureItem): boolean =>
   item.type === "element" && elementShowsNothing(item.config);
 
+/**
+ * A hotspot none of whose gestures has a valid interaction. Asked of no other
+ * kind: the rest draw something, and are not there for their gestures alone.
+ */
+export const lacksValidInteraction = (item: PictureItem): boolean =>
+  item.type === "element" && item.config.type === "hotspot" && hasNoValidInteraction(item.config);
+
 /** An item whose `visibility` key is present but not a list — renders, but
     always shows, because the card cannot parse the conditions. Orange, not
     red: unlike an unreadable item it is still drawn and editable. Aligns
@@ -326,7 +334,9 @@ export const itemsSeverity = (items: readonly PictureItem[]): "error" | "warning
       const type = String((item.config as Record<string, unknown>).type ?? "");
       if (type && badgeIsBroken(type)) return "error";
     }
-    if (hasUnreadableVisibility(item) || showsNothing(item)) warning = true;
+    if (hasUnreadableVisibility(item) || showsNothing(item) || lacksValidInteraction(item)) {
+      warning = true;
+    }
   }
   return warning ? "warning" : undefined;
 };

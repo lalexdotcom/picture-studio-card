@@ -2,21 +2,23 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import type { HotspotElementConfig } from "../config";
 import { HOTSPOT_KIND, withDefaultActions } from "../element-kinds";
 import type { HomeAssistant } from "../types";
+import { hasNoValidInteraction } from "../valid-interaction";
 import { bindActions, isClickable, relayActions } from "./item-actions";
 
 /**
  * An area that takes a tap and draws nothing: what it covers is the picture's
- * own, a camera feed above all. The frame exists while editing only, so the area
+ * own, a camera feed above all. The frame exists in a preview only, so the area
  * can be found and grabbed.
  */
 export class PictureStudioHotspot extends LitElement {
   static properties = {
     _config: { state: true },
-    editing: { type: Boolean },
+    preview: { type: Boolean },
   };
 
   declare _config?: HotspotElementConfig;
-  declare editing: boolean;
+  /** The card's own: true in its edit dialog and on a dashboard in edit mode. */
+  declare preview: boolean;
   /**
    * Not reactive: nothing drawn depends on it, and the card assigns it on every
    * publication.
@@ -25,7 +27,7 @@ export class PictureStudioHotspot extends LitElement {
 
   constructor() {
     super();
-    this.editing = false;
+    this.preview = false;
     relayActions(this, () => this._config);
   }
 
@@ -34,7 +36,9 @@ export class PictureStudioHotspot extends LitElement {
   }
 
   protected render() {
-    return this.editing ? html`<div class="zone"></div>` : nothing;
+    if (!this.preview) return nothing;
+    const invalid = this._config !== undefined && hasNoValidInteraction(this._config);
+    return html`<div class="zone ${invalid ? "invalid" : ""}"></div>`;
   }
 
   protected updated(changed: PropertyValues): void {
@@ -50,7 +54,7 @@ export class PictureStudioHotspot extends LitElement {
       width: 100%;
       height: 100%;
     }
-    /* Only rendered while editing: found on a moving picture by its dashes, and
+    /* Only rendered in a preview: found on a moving picture by its dashes, and
        seen through by its veil. */
     .zone {
       box-sizing: border-box;
@@ -61,6 +65,12 @@ export class PictureStudioHotspot extends LitElement {
       border: 2px dashed var(--psc-zone-line, var(--primary-color));
       border-radius: 4px;
       background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.2);
+    }
+    /* No valid interaction: the colour of the editor's warning triangle. Mixed
+       from the colour itself, which a theme may set without its rgb twin. */
+    .zone.invalid {
+      border-color: var(--psc-zone-line, var(--warning-color));
+      background: color-mix(in srgb, var(--warning-color) 20%, transparent);
     }
   `;
 }

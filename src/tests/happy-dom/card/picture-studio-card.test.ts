@@ -6,6 +6,7 @@ import { PictureStudioCard, resetAdoptionStash } from "../../../card/picture-stu
 import {
   CARD_TAG,
   CARD_TYPE,
+  HOTSPOT_TAG,
   ICON_TAG,
   IMAGE_TAG,
   LABEL_TAG,
@@ -503,6 +504,44 @@ describe("editing flag on element rebuild", () => {
 
     // The rebuilt label element must receive editing=true, not default to false.
     expect(labelEl(card)?.editing).toBe(true);
+  });
+});
+
+describe("the preview flag on a hotspot", () => {
+  const WITH_HOTSPOT = {
+    type: CARD_TYPE,
+    image: "/local/plan.png",
+    items: [{ type: "element", config: { type: "hotspot", entity: "light.a" } }],
+  };
+  type Previewed = HTMLElement & { preview?: boolean; updateComplete: Promise<boolean> };
+  const hotspot = (card: PictureStudioCard): Previewed =>
+    root(card).querySelector(HOTSPOT_TAG) as Previewed;
+
+  // No editor: this is a dashboard put in edit mode, not the card's dialog.
+  it("follows the card's preview, both ways", async () => {
+    const card = await mountCard(WITH_HOTSPOT);
+    expect(hotspot(card).preview).toBe(false);
+
+    card.preview = true;
+    await flush();
+    expect((card as unknown as { editing: boolean }).editing).toBe(false);
+    expect(hotspot(card).preview).toBe(true);
+
+    card.preview = false;
+    await flush();
+    expect(hotspot(card).preview).toBe(false);
+  });
+
+  it("is given to a hotspot built while the card is already previewed", async () => {
+    const card = await mountCard(CONFIG_3);
+    card.preview = true;
+    await flush();
+
+    card.setConfig(WITH_HOTSPOT);
+    await card.updateComplete;
+    await flush();
+
+    expect(hotspot(card).preview).toBe(true);
   });
 });
 

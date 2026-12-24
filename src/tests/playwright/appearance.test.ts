@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
+import type { PictureStudioCard } from "../../card/picture-studio-card";
 import { PictureStudioStateIcon } from "../../card/state-icon-element";
 import { EDITOR_TAG, ICON_TAG, type StateIconConfig, VISIBILITY_SECTION_TAG } from "../../config";
 import { PictureStudioEditor } from "../../editor/picture-studio-editor";
@@ -289,7 +290,11 @@ describe("a hotspot", () => {
       type: "custom:picture-studio",
       image: "/bg.png",
       items: [
-        { type: "element", position: { left: "20%" }, config: { type: "hotspot" } },
+        {
+          type: "element",
+          position: { left: "20%" },
+          config: { type: "hotspot", entity: "light.a" },
+        },
         { type: "badge", position: { left: "80%" }, config: { type: "entity" } },
       ],
     });
@@ -317,6 +322,76 @@ describe("a hotspot", () => {
 
     await select(badge);
     expect(look()).toEqual(idle);
+  });
+});
+
+describe("a hotspot's zone", () => {
+  const PRIMARY = "rgb(3, 169, 244)";
+  const WARNING = "rgb(255, 166, 0)";
+  const WARNING_VEIL = "color(srgb 1 0.65098 0 / 0.2)";
+
+  const config = (keys: Record<string, unknown> = {}) => ({
+    type: "custom:picture-studio",
+    image: "/bg.png",
+    items: [{ type: "element", config: { type: "hotspot", ...keys } }],
+  });
+  const mountZone = async (keys: Record<string, unknown> = {}) => {
+    const card = await mountCard(config(keys));
+    card.style.setProperty("--primary-color", "#03a9f4");
+    card.style.setProperty("--warning-color", "#ffa600");
+    return card;
+  };
+  const zoneOf = (card: PictureStudioCard): HTMLElement | null => {
+    const hotspot = wrappers(card)[0]?.firstElementChild as HTMLElement;
+    return hotspot.shadowRoot?.querySelector<HTMLElement>(".zone") ?? null;
+  };
+  const colours = (card: PictureStudioCard) => {
+    const style = getComputedStyle(zoneOf(card) as HTMLElement);
+    return { line: style.borderTopColor, veil: style.backgroundColor };
+  };
+
+  // A dashboard put in edit mode: a preview, and no editor behind it.
+  it("is drawn on a dashboard in edit mode, and only then", async () => {
+    const card = await mountZone({ entity: "light.a" });
+    expect(zoneOf(card)).toBeNull();
+
+    card.preview = true;
+    await flush();
+    expect(colours(card).line).toBe(PRIMARY);
+
+    card.preview = false;
+    await flush();
+    expect(zoneOf(card)).toBeNull();
+  });
+
+  it("takes the warning colour until the config has a valid interaction", async () => {
+    const card = await mountZone();
+    card.preview = true;
+    await flush();
+    const box = (zoneOf(card) as HTMLElement).getBoundingClientRect().toJSON();
+    expect(colours(card)).toEqual({ line: WARNING, veil: WARNING_VEIL });
+
+    card.setConfig(config({ entity: "light.a" }));
+    await card.updateComplete;
+    await flush();
+
+    expect(colours(card)).toEqual({ line: PRIMARY, veil: "rgba(3, 169, 244, 0.2)" });
+    expect((zoneOf(card) as HTMLElement).getBoundingClientRect().toJSON()).toEqual(box);
+  });
+
+  // The frame says "selected", not "wrong".
+  it("keeps the warning veil while selected, under a frame in the primary colour", async () => {
+    const card = await mountZone();
+    await enterEditing(card);
+    const wrapper = wrappers(card)[0] as HTMLElement;
+    await press(card, wrapper, { x: 0, y: 0 });
+    await release(card, wrapper, { x: 0, y: 0 });
+    await card.updateComplete;
+    await flush();
+
+    expect(colours(card)).toEqual({ line: "rgba(0, 0, 0, 0)", veil: WARNING_VEIL });
+    const frame = root(card).querySelector(".handles .frame rect") as SVGElement;
+    expect(getComputedStyle(frame).stroke).toBe(PRIMARY);
   });
 });
 

@@ -1,10 +1,11 @@
-import { html } from "lit";
+import { html, nothing } from "lit";
 import type { HotspotElementConfig } from "../config";
 import { HOTSPOT_KIND } from "../element-kinds";
 import { localizeOwn } from "../strings";
+import { hasNoValidInteraction } from "../valid-interaction";
 import type { KindForm, KindFormContext } from "./element-form";
 import { PLACEMENT_ICON } from "./icons";
-import { interactionsSchema } from "./interactions-schema";
+import { actionFields } from "./interactions-schema";
 
 const hotspotEntitySchema = (): unknown[] => [{ name: "entity", selector: { entity: {} } }];
 
@@ -46,7 +47,7 @@ export const hotspotForm: KindForm<HotspotElementConfig> = {
   },
 
   render(ctx: KindFormContext<HotspotElementConfig>): unknown {
-    const { hass, data, label, helper, valueChanged, anchor } = ctx;
+    const { element, hass, data, label, helper, valueChanged, anchor } = ctx;
     return html`
       <ha-form
         .hass=${hass}
@@ -56,14 +57,34 @@ export const hotspotForm: KindForm<HotspotElementConfig> = {
         .computeHelper=${helper}
         @value-changed=${valueChanged}
       ></ha-form>
-      <ha-form
-        .hass=${hass}
-        .data=${data}
-        .schema=${interactionsSchema(HOTSPOT_KIND)}
-        .computeLabel=${label}
-        .computeHelper=${helper}
-        @value-changed=${valueChanged}
-      ></ha-form>
+      <ha-expansion-panel outlined>
+        <ha-icon slot="leading-icon" icon="mdi:gesture-tap"></ha-icon>
+        <div slot="header" role="heading" aria-level="3">
+          ${label({ name: "interactions" })}
+        </div>
+        ${
+          // Our own panel rather than ha-form's expandable, whose header takes
+          // nothing from outside. The `event` slot, as on the label's Content
+          // panel, and the rule the item list marks its row with.
+          hasNoValidInteraction(element)
+            ? html`<ha-icon
+                slot="event"
+                icon="mdi:alert-outline"
+                title=${localizeOwn(hass, "hotspot_no_interaction")}
+              ></ha-icon>`
+            : nothing
+        }
+        <div class="content">
+          <ha-form
+            .hass=${hass}
+            .data=${data}
+            .schema=${actionFields(HOTSPOT_KIND)}
+            .computeLabel=${label}
+            .computeHelper=${helper}
+            @value-changed=${valueChanged}
+          ></ha-form>
+        </div>
+      </ha-expansion-panel>
       <ha-expansion-panel outlined>
         <ha-icon slot="leading-icon" .icon=${PLACEMENT_ICON}></ha-icon>
         <div slot="header" role="heading" aria-level="3">

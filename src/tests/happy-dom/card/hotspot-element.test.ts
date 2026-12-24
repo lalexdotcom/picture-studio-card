@@ -11,9 +11,9 @@ const BASE: HotspotElementConfig = {
   entity: "light.pool",
 };
 
-const mount = async (config: HotspotElementConfig = BASE, editing = false) => {
+const mount = async (config: HotspotElementConfig = BASE, preview = false) => {
   const el = document.createElement(HOTSPOT_TAG) as PictureStudioHotspot;
-  el.editing = editing;
+  el.preview = preview;
   el.setConfig(config);
   document.body.appendChild(el);
   await el.updateComplete;
@@ -36,15 +36,49 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const zone = (el: PictureStudioHotspot): Element | null => el.renderRoot.querySelector(".zone");
+
 describe("picture-studio-hotspot", () => {
   it("draws nothing on the dashboard", async () => {
     const el = await mount();
     expect(el.renderRoot.querySelector(".zone")).toBeNull();
   });
 
-  it("shows its frame while editing", async () => {
+  it("shows its frame while its card is a preview", async () => {
     const el = await mount(BASE, true);
     expect(el.renderRoot.querySelectorAll(".zone")).toHaveLength(1);
+  });
+
+  it("follows the preview as it changes", async () => {
+    const el = await mount();
+    el.preview = true;
+    await el.updateComplete;
+    expect(zone(el)).not.toBeNull();
+    el.preview = false;
+    await el.updateComplete;
+    expect(zone(el)).toBeNull();
+  });
+
+  it("marks its frame while no gesture has a valid interaction, and only then", async () => {
+    const { entity: _entity, ...bare } = BASE;
+    const el = await mount(bare, true);
+    expect(zone(el)?.classList.contains("invalid")).toBe(true);
+
+    el.setConfig(BASE);
+    await el.updateComplete;
+    expect(zone(el)?.classList.contains("invalid")).toBe(false);
+
+    el.setConfig({ ...BASE, tap_action: { action: "none" } });
+    await el.updateComplete;
+    expect(zone(el)?.classList.contains("invalid")).toBe(true);
+  });
+
+  // The rule warns and never blocks: what it judges invalid still reaches Home
+  // Assistant, which says why it cannot run it.
+  it("still hands an invalid tap to Home Assistant", async () => {
+    const el = await mount({ type: "hotspot", width: 25, height: 25 });
+    expect(el.hasAttribute("clickable")).toBe(true);
+    expect(tap(el)).toHaveLength(1);
   });
 
   it("is clickable with no tap_action, like an icon", async () => {

@@ -478,6 +478,39 @@ describe("the row of an unreadable item", () => {
   });
 });
 
+describe("the row of a hotspot", () => {
+  if (!customElements.get(LIST_TAG)) customElements.define(LIST_TAG, PictureStudioBadgeList);
+
+  const markerFor = async (keys: Record<string, unknown>): Promise<Element | null> => {
+    const el = document.createElement(LIST_TAG) as PictureStudioBadgeList;
+    el.items = [
+      {
+        type: "element",
+        position: { top: 0, left: 0 },
+        anchor: "auto",
+        config: { type: "hotspot", width: 25, height: 25, ...keys },
+      },
+    ] as unknown as PictureItem[];
+    document.body.append(el);
+    await el.updateComplete;
+    return el.shadowRoot?.querySelector(".item .empty") ?? null;
+  };
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("wears the orange marker while no gesture has a valid interaction", async () => {
+    const marker = await markerFor({});
+    expect(marker?.getAttribute("icon")).toBe("mdi:alert-outline");
+    expect(marker?.getAttribute("title")).toBe("No valid interaction");
+  });
+
+  it("wears none once one gesture is valid", async () => {
+    expect(await markerFor({ entity: "light.a" })).toBeNull();
+  });
+});
+
 describe("the row of an item whose visibility is not a list", () => {
   if (!customElements.get(LIST_TAG)) customElements.define(LIST_TAG, PictureStudioBadgeList);
 

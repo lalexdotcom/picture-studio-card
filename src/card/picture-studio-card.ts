@@ -456,9 +456,9 @@ export class PictureStudioCard extends LitElement {
   }
 
   /**
-   * Tell the elements already built whether the card is being edited.
+   * Tell the elements already built what the card knows about itself.
    * `_createChild` does it for a new one; this covers the ones that exist
-   * already, when the answer changes and when they are adopted.
+   * already, when an answer changes and when they are adopted.
    *
    * Elements only. A badge is a third party: inventing a property on it is the
    * same trespass as writing our keys into its config.
@@ -467,8 +467,14 @@ export class PictureStudioCard extends LitElement {
     this._config?.items.forEach((item, index) => {
       if (item.type !== "element") return;
       const child = this._elements[index];
-      if (child) (child as HTMLElement & { editing?: boolean }).editing = this.editing;
+      if (child) this._flagElement(child);
     });
+  }
+
+  private _flagElement(child: object): void {
+    const element = child as { editing?: boolean; preview?: boolean };
+    element.editing = this.editing;
+    element.preview = this.preview;
   }
 
   connectedCallback(): void {
@@ -553,7 +559,7 @@ export class PictureStudioCard extends LitElement {
     // preview is in the gate because editing DERIVES from it: _syncEditingAndDrag
     // is what sets editing, so waiting for editing to change would mean it never
     // does. _config is in it because .root — which the drag attaches to — only
-    // exists once _config does.
+    // exists once _config does. The same call hands both flags to the elements.
     if (configChanged || changed.has("preview") || changed.has("editing")) {
       this._syncEditingAndDrag();
     }
@@ -1001,10 +1007,9 @@ export class PictureStudioCard extends LitElement {
     if (!tag) return undefined;
     const el = document.createElement(tag) as unknown as LovelaceBadgeElement;
     el.setConfig(item.config as unknown as BadgeConfig);
-    // Stamp the editing flag at birth so the element is never created into the
-    // wrong state. The loop in _syncEditingAndDrag keeps it correct on
-    // editing transitions that do not rebuild the children.
-    (el as HTMLElement & { editing?: boolean }).editing = this.editing;
+    // Flagged at birth so the element is never created into the wrong state.
+    // _flagElements keeps it right through the changes that rebuild nothing.
+    this._flagElement(el);
     return el;
   }
 

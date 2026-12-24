@@ -7,7 +7,7 @@ import { type BadgeChoice, badgeCatalog, choiceLabel } from "./badge-catalog";
 import { badgeIsBroken, badgeTypeProblem, probeBadgeType } from "./badge-existence";
 import { elementCatalog, elementLabel } from "./element-catalog";
 import { itemIcon } from "./icons";
-import { hasUnreadableVisibility, rowLabel, showsNothing } from "./items";
+import { hasUnreadableVisibility, lacksValidInteraction, rowLabel, showsNothing } from "./items";
 
 export interface AddChoice {
   value: string;
@@ -275,6 +275,15 @@ export class PictureStudioBadgeList extends LitElement {
                         class="empty"
                         icon="mdi:alert-outline"
                         title=${localizeOwn(this.hass, "label_empty_hint")}
+                      ></ha-icon>`
+                    : nothing
+                }
+                ${
+                  !broken[index] && lacksValidInteraction(item)
+                    ? html`<ha-icon
+                        class="empty"
+                        icon="mdi:alert-outline"
+                        title=${localizeOwn(this.hass, "hotspot_no_interaction")}
                       ></ha-icon>`
                     : nothing
                 }

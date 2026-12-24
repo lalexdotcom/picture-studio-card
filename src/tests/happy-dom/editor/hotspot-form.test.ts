@@ -21,20 +21,25 @@ interface Field {
 const fieldNames = (fields: Field[]): string[] =>
   fields.flatMap((field) => (field.schema ? fieldNames(field.schema) : [field.name]));
 
-const renderedFields = (): string[] => {
+const renderForm = (element: HotspotElementConfig): HTMLElement => {
   const hass = { localize: () => "", language: "en" } as unknown as HomeAssistant;
   const host = document.createElement("div");
   render(
     hotspotForm.render({
-      element: config,
+      element,
       hass,
-      data: hotspotForm.toFormData(config),
+      data: hotspotForm.toFormData(element),
       label: (s: { name: string }) => s.name,
       helper: () => undefined,
       valueChanged: () => undefined,
     } as unknown as KindFormContext<HotspotElementConfig>),
     host,
   );
+  return host;
+};
+
+const renderedFields = (): string[] => {
+  const host = renderForm(config);
   return [...host.querySelectorAll("ha-form")].flatMap((form) =>
     fieldNames((form as unknown as { schema: Field[] }).schema),
   );
@@ -82,5 +87,21 @@ describe("hotspotForm", () => {
       "width",
       "height",
     ]);
+  });
+
+  it("marks the interactions panel while no gesture has a valid one", () => {
+    const { entity: _entity, ...bare } = config;
+    const form = renderForm(bare);
+    const marker = form.querySelector('ha-expansion-panel [slot="event"]');
+    expect(marker?.getAttribute("icon")).toBe("mdi:alert-outline");
+    expect(marker?.getAttribute("title")).toBe("No valid interaction");
+    // On the panel that holds what would fix it.
+    expect(marker?.parentElement?.querySelector("ha-form")).toBe(
+      form.querySelectorAll("ha-form")[1],
+    );
+  });
+
+  it("leaves the panel unmarked once one gesture is valid", () => {
+    expect(renderForm(config).querySelector('[slot="event"]')).toBeNull();
   });
 });
