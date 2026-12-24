@@ -21,9 +21,9 @@ const SIDE_GRIPS: Grip[] = ["top", "right", "bottom", "left"];
  * gesture.
  *
  * Handles and the selection frame are mounted into the shared `.handles` layer,
- * positioned by CSS `calc()` from the four custom properties the tool writes on
- * the layer. Layout does the geometry: nothing to measure, and no pixel constant
- * in TypeScript.
+ * positioned by CSS `calc()` from the six custom properties the tool writes on
+ * the layer: the item's box and its middle, on whole pixels. Every size of the
+ * chrome stays in the stylesheet.
  *
  * Pointer capture is taken on the WRAPPER — `hit.element` is the wrapper the
  * handles were drawn for — so clearing or redrawing the layer mid-gesture never
@@ -63,10 +63,9 @@ export const createResizeTool = (
 
   const unmount = (): void => {
     layer?.replaceChildren();
-    layer?.style.removeProperty("--item-x");
-    layer?.style.removeProperty("--item-y");
-    layer?.style.removeProperty("--item-w");
-    layer?.style.removeProperty("--item-h");
+    for (const name of ["x", "y", "w", "h", "cx", "cy"]) {
+      layer?.style.removeProperty(`--item-${name}`);
+    }
     mounted = undefined;
   };
 
@@ -76,10 +75,6 @@ export const createResizeTool = (
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "frame");
     const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    rect.setAttribute("x", "0");
-    rect.setAttribute("y", "0");
-    rect.setAttribute("width", "100%");
-    rect.setAttribute("height", "100%");
     svg.append(rect);
     layer.append(svg);
     for (const grip of grips) {
@@ -131,10 +126,21 @@ export const createResizeTool = (
       // is rebuilt on every commit while editing and `_stashForSuccessor`
       // detaches every wrapper, so there is a window where this reads zero.
       if (box.width === 0 || box.height === 0) return;
-      layer.style.setProperty("--item-x", String(box.left - surfaceBox.left));
-      layer.style.setProperty("--item-y", String(box.top - surfaceBox.top));
-      layer.style.setProperty("--item-w", String(box.width));
-      layer.style.setProperty("--item-h", String(box.height));
+      // The edges are what the frame has to touch, so they are what is rounded:
+      // a width rounded on its own can end a pixel away from its edge.
+      const left = Math.round(box.left - surfaceBox.left);
+      const top = Math.round(box.top - surfaceBox.top);
+      const width = Math.round(box.right - surfaceBox.left) - left;
+      const height = Math.round(box.bottom - surfaceBox.top) - top;
+      layer.style.setProperty("--item-x", String(left));
+      layer.style.setProperty("--item-y", String(top));
+      layer.style.setProperty("--item-w", String(width));
+      layer.style.setProperty("--item-h", String(height));
+      // The middle of a pixel, never the line between two: a handle is an odd
+      // number of pixels, centred on the line, and this is the same for the
+      // middle of an edge.
+      layer.style.setProperty("--item-cx", String(left + Math.floor(width / 2) + 0.5));
+      layer.style.setProperty("--item-cy", String(top + Math.floor(height / 2) + 0.5));
     },
 
     attach(root: HTMLElement, node: HTMLElement): void {

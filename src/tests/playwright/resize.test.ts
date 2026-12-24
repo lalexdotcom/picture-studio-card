@@ -170,9 +170,9 @@ it("stops at the background without distorting on the way", async () => {
  * The alignment claim, which only a real layout can make: a corner handle must
  * sit on the line the eye follows, and that line is not the item's box.
  *
- * The selection frame is an SVG whose box is grown by `--psc-frame-centre` on
- * each side: an SVG stroke straddles its path, so the middle of the line is the
- * frame's edge, and so is a handle's centre — no arithmetic needed.
+ * The selection frame is an SVG path grown by `--psc-frame-centre` on each side:
+ * a stroke straddles its path, so the middle of the line is the path's own edge,
+ * and so is a handle's centre — no arithmetic needed.
  */
 it("centres every handle on the frame's line, not on the box it surrounds", async () => {
   const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 30));
@@ -180,7 +180,9 @@ it("centres every handle on the frame's line, not on the box it surrounds", asyn
   // whole `stroke` shorthand is invalid at computed-value time and the frame is
   // invisible. Reading a frame nobody paints would make this test assert nothing.
   card.style.setProperty("--primary-color", "#03a9f4");
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
   const box = wrapper.getBoundingClientRect();
   // Verifies that width: 30 was applied; a dead key would produce the 20 % default.
@@ -191,14 +193,17 @@ it("centres every handle on the frame's line, not on the box it surrounds", asyn
   };
 
   const middle = { x: (frame.left + frame.right) / 2, y: (frame.top + frame.bottom) / 2 };
+  // Exact across the edge; along it, half a pixel off the middle when the edge has
+  // an even length, because a handle is an odd number of whole pixels.
   for (const [grip, x, y] of [
     ["top", middle.x, frame.top],
     ["bottom", middle.x, frame.bottom],
     ["left", frame.left, middle.y],
     ["right", frame.right, middle.y],
   ] as const) {
-    expect(centre(grip).x).toBeCloseTo(x, 1);
-    expect(centre(grip).y).toBeCloseTo(y, 1);
+    const alongX = grip === "top" || grip === "bottom";
+    expect(Math.abs(centre(grip).x - x)).toBeLessThanOrEqual(alongX ? 0.5 : 0.05);
+    expect(Math.abs(centre(grip).y - y)).toBeLessThanOrEqual(alongX ? 0.05 : 0.5);
   }
 
   const corner = centre("top-left");
@@ -225,7 +230,9 @@ it("handles follow the item during a resize gesture", async () => {
   await press(card, handle, { x: 80, y: 40 });
   await move(card, handle, { x: 160, y: 80 });
 
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
@@ -258,7 +265,9 @@ it("handles stay on the frame after a resize commits", async () => {
   await move(card, handle, { x: 160, y: 80 });
   await release(card, handle, { x: 160, y: 80 });
 
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
@@ -299,7 +308,9 @@ it("handles follow the item during a body drag", async () => {
   await press(card, wrapper, { x: cx, y: cy });
   await move(card, wrapper, { x: cx + 60, y: cy });
 
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {

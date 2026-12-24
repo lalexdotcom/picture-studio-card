@@ -26,12 +26,12 @@ import "./toolbar";
 import {
   type Anchor,
   axisOffset,
+  holdingPercent,
   type MarkerCorner,
   markerCorner,
   type Position,
   positionStyle,
   reanchor,
-  toPercent,
   toPx,
 } from "../position";
 
@@ -237,6 +237,10 @@ export class PictureStudioCard extends LitElement {
       const item = this._config?.items[index];
       if (!item || item.type === "unknown") return "auto";
       return item.anchor ?? "auto";
+    },
+    getPosition: (index) => {
+      const item = this._config?.items[index];
+      return !item || item.type === "unknown" ? undefined : item.position;
     },
     onCommit: (index, position) => activeEditor()?.patchPosition(index, position),
     // The marker has to keep pointing inward for the whole gesture: it hangs
@@ -1255,8 +1259,9 @@ export class PictureStudioCard extends LitElement {
    *
    * The same shape as `reanchor`, with the other variable moving: there the
    * anchor changes and the size holds; here the size changes and the anchor
-   * holds. Both go through `toPx` / `toPercent`, the pair that converts between
-   * a stored coordinate and the pixel offset of the item's leading edge — and
+   * holds. Both go through `toPx` / `holdingPercent`, the pair that converts
+   * between a stored coordinate and the pixel offset of the item's leading edge
+   * without letting it cross to the next pixel — and
    * which already resolves `auto`, where the coordinate IS the translate
    * fraction, so no edge stays put on its own and the item drifts on any size
    * change.
@@ -1307,17 +1312,17 @@ export class PictureStudioCard extends LitElement {
     if (after.width === 0 || after.height === 0) return undefined;
 
     // Only the axis whose size actually moved is rewritten. The round trip
-    // through toPx/toPercent rounds to two decimals, so recomputing an axis
+    // through toPx/holdingPercent rounds to two decimals, so recomputing an axis
     // that did not change would nudge a coordinate the user chose, for nothing.
     return {
       left:
         after.width === before.width
           ? item.position.left
-          : toPercent(leftPx, container.width, after.width, axisOffset(anchor, "x")),
+          : holdingPercent(leftPx, container.width, after.width, axisOffset(anchor, "x")),
       top:
         after.height === before.height
           ? item.position.top
-          : toPercent(topPx, container.height, after.height, axisOffset(anchor, "y")),
+          : holdingPercent(topPx, container.height, after.height, axisOffset(anchor, "y")),
     };
   }
 
@@ -1431,17 +1436,16 @@ export class PictureStudioCard extends LitElement {
       overflow-y: auto;
     }
     /* The toolbar docks between the card heading and the picture. It is a
-       sibling of .root, not a child: .root is the size container every
-       element's cqw resolves against, and a child would change what a
+       sibling of .root, not a child: .items fills .root and is what every
+       position and every cqw is a percentage of, so a child would change what a
        percentage means. */
     picture-studio-toolbar {
       display: block;
     }
     /* .root holds only the background element in normal flow, so the drag
        surface matches the image's aspect ratio exactly.
-       It is also the size container: an element's clamp is written in cqw, i.e.
-       a percentage of THIS box. Without this declaration cqw silently falls back
-       to the viewport, which is the very bug the element exists to fix. */
+       It is a size container for the background alone. The items resolve their
+       cqw against .items, which has the same width. */
     .root {
       position: relative;
       container-type: inline-size;
@@ -1467,10 +1471,15 @@ export class PictureStudioCard extends LitElement {
        picture and stops answering the pointer.
        contain: paint would also make a stacking context and must NOT be used
        for it: it clips as well, and the conditional markers deliberately
-       overhang their item. */
+       overhang their item.
+       container-type: size is load-bearing too. An item's position is written in
+       cqw and cqh, and an element's clamp in cqw: percentages of THIS box.
+       Without it both silently fall back to the viewport. Containment costs
+       nothing here, since the inset already gives the box its size. */
     .items {
       position: absolute;
       inset: 0;
+      container-type: size;
       pointer-events: none;
       isolation: isolate;
     }
@@ -1496,10 +1505,10 @@ export class PictureStudioCard extends LitElement {
       display: none;
     }
     /* max-content, not shrink-to-fit: an absolutely positioned box with a left
-       and no right is sized against the space remaining to its right, which is
-       zero at left:100% — the badge would collapse to its minimum width and
-       wrap its text. The transform runs after layout, so it cannot give the
-       space back. Sizing to the content also keeps the width constant while
+       and no right is sized against the space remaining to its right. During a
+       drag, and in a browser that cannot round a position, that is close to zero
+       near the right edge — the badge would collapse to its minimum width and
+       wrap its text. Sizing to the content also keeps the width constant while
        dragging, which the drag clamp relies on: it measures the badge once at
        pointerdown and bounds the gesture to [0, W - w]. */
     .item {
@@ -1705,15 +1714,18 @@ export class PictureStudioCard extends LitElement {
     .editing .item > * {
       pointer-events: none;
     }
-    /* Everything the tool mounts is placed from the four numbers it writes on
-       the layer, so the stylesheet keeps every distance the chrome is made of
-       and TypeScript holds none of them. An overridden --psc-handle-size or
-       frame width still moves every handle and the frame together. */
+    /* Everything the tool mounts is placed from the numbers it writes on the
+       layer — the item's box and its middle, on whole pixels — so the stylesheet
+       keeps every distance the chrome is made of and TypeScript holds none of
+       them. An overridden --psc-handle-size or frame width still moves every
+       handle and the frame together.
+       11px and not 10: a handle is centred on a line one pixel wide, and only an
+       odd size can be without landing on half pixels. */
     .handles .handle {
       position: absolute;
-      --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-frame-centre));
-      width: var(--psc-handle-size, 10px);
-      height: var(--psc-handle-size, 10px);
+      --psc-handle-outset: calc(var(--psc-handle-size, 11px) / -2 - var(--psc-frame-centre));
+      width: var(--psc-handle-size, 11px);
+      height: var(--psc-handle-size, 11px);
       box-sizing: border-box;
       background: var(--card-background-color, #fff);
       border: 2px solid var(--primary-color);
@@ -1733,7 +1745,7 @@ export class PictureStudioCard extends LitElement {
          stick out to the right just as the left-edge handle sticks out to the
          left. --psc-handle-outset subtracts frame-centre, which is right for the
          start edges but wrong here — so the formula is stated explicitly. */
-      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 10px) / 2);
+      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 11px) / 2);
     }
     .handles .handle-top-left,
     .handles .handle-top,
@@ -1744,7 +1756,7 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-bottom,
     .handles .handle-bottom-right {
       /* Same reasoning as the right-edge rule above, for the bottom edge. */
-      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 10px) / 2);
+      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 11px) / 2);
     }
     /* A side handle is the same square as a corner — decided over a longer pill
        shape, so that eight handles read as one family. It sits on the frame
@@ -1752,12 +1764,12 @@ export class PictureStudioCard extends LitElement {
        along the other. */
     .handles .handle-top,
     .handles .handle-bottom {
-      left: calc((var(--item-x) + var(--item-w) / 2) * 1px - var(--psc-handle-size, 10px) / 2);
+      left: calc(var(--item-cx) * 1px - var(--psc-handle-size, 11px) / 2);
       cursor: ns-resize;
     }
     .handles .handle-left,
     .handles .handle-right {
-      top: calc((var(--item-y) + var(--item-h) / 2) * 1px - var(--psc-handle-size, 10px) / 2);
+      top: calc(var(--item-cy) * 1px - var(--psc-handle-size, 11px) / 2);
       cursor: ew-resize;
     }
     .handles .handle-top-left,
@@ -1768,20 +1780,26 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-bottom-left {
       cursor: nesw-resize;
     }
-    /* An SVG stroke straddles its path, so a box grown by --psc-frame-centre on
-       each side puts the middle of the line that far out. overflow: visible is
-       what lets the outer half of the stroke paint; SVG clips to its viewport
-       otherwise. */
+    /* An SVG stroke straddles its path, so a path grown by --psc-frame-centre on
+       each side puts the middle of the line that far out. It is the path that is
+       grown and not the SVG: a browser moves an SVG standing on half a pixel to a
+       whole one, and the line with it, off two edges and onto the other two.
+       overflow: visible is what lets the line paint, since all of it is outside
+       the box. */
     .handles .frame {
       position: absolute;
       overflow: visible;
       pointer-events: none;
-      left: calc(var(--item-x) * 1px - var(--psc-frame-centre));
-      top: calc(var(--item-y) * 1px - var(--psc-frame-centre));
-      width: calc(var(--item-w) * 1px + 2 * var(--psc-frame-centre));
-      height: calc(var(--item-h) * 1px + 2 * var(--psc-frame-centre));
+      left: calc(var(--item-x) * 1px);
+      top: calc(var(--item-y) * 1px);
+      width: calc(var(--item-w) * 1px);
+      height: calc(var(--item-h) * 1px);
     }
     .handles .frame rect {
+      x: calc(-1 * var(--psc-frame-centre));
+      y: calc(-1 * var(--psc-frame-centre));
+      width: calc(100% + 2 * var(--psc-frame-centre));
+      height: calc(100% + 2 * var(--psc-frame-centre));
       fill: none;
       stroke: var(--primary-color);
       stroke-width: var(--psc-frame-width);

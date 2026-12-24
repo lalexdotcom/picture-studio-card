@@ -109,6 +109,23 @@ describe("createResizeTool", () => {
     expect(layer.style.getPropertyValue("--item-h")).toBe("40");
   });
 
+  it("rounds the item's edges, never its width on its own", () => {
+    const tool = createResizeTool(options);
+    tool.attach(root, layer);
+    const place = (left: number, top: number, width: number, height: number): string[] => {
+      wrapperA.getBoundingClientRect = () => new DOMRect(left, top, width, height);
+      tool.render(target(wrapperA, 0));
+      return ["x", "y", "w", "h", "cx", "cy"].map((k) =>
+        layer.style.getPropertyValue(`--item-${k}`),
+      );
+    };
+    // Edges at 40.4 / 120.8 and 30.6 / 70.4: 80.4 wide, yet 81 between them.
+    // The middles are those of a pixel, 80.5 and not 80 or 81.
+    expect(place(40.4, 30.6, 80.4, 39.8)).toEqual(["40", "31", "81", "39", "80.5", "50.5"]);
+    // An even size has two middle pixels; either is half a pixel off.
+    expect(place(40, 30, 80, 40)).toEqual(["40", "30", "80", "40", "80.5", "50.5"]);
+  });
+
   it("creates nothing on a second render", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);

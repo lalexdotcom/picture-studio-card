@@ -4,6 +4,7 @@ import {
   cleanup,
   enterEditing,
   expectFrameOnItem,
+  LAYER,
   mountCard,
   move,
   press,
@@ -90,7 +91,12 @@ for (const type of BOXED) {
 
       const locked = await corner({});
       expect(locked?.width).toBeGreaterThan(20);
-      expect(locked?.height).toBe(locked?.width);
+      // The same percentage on both, give or take the half pixel lost to drawing
+      // whole ones: 26.5 % of 300 is 79.5px, drawn and stored as 80.
+      const [width, height] = [locked?.width ?? 0, locked?.height ?? 0];
+      const proportional = (width * LAYER.height) / 100;
+      const drawn = Math.round((height * LAYER.height) / 100);
+      expect(Math.abs(drawn - proportional)).toBeLessThanOrEqual(0.5);
 
       const free = await corner({ shiftKey: true });
       expect(free).toEqual({ position: { left: 10, top: 10 }, width: 30, height: 20 });

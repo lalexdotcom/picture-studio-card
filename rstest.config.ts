@@ -10,6 +10,7 @@ export default defineConfig({
       name: "happy-dom",
       testEnvironment: "happy-dom",
       include: ["src/tests/happy-dom/**/*.test.ts"],
+      setupFiles: ["./src/tests/happy-dom/setup.ts"],
     },
     {
       // Anything happy-dom cannot answer: computed styles, real layout and

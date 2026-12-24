@@ -1,4 +1,4 @@
-import { parsePercent } from "./position";
+import { CAN_ROUND, parsePercent } from "./position";
 
 /**
  * An element's box, both numbers a percentage of the background: `width` of its
@@ -70,13 +70,19 @@ export const normalizeElementBox = (
  *
  * It bounds the render, never the config — it stores nothing and undoes itself
  * the moment the width changes.
+ *
+ * Both sizes are rounded to whole pixels where the browser can, like the
+ * position. A height left to the picture stays whatever the ratio makes it.
  */
 export const elementBoxStyle = (
   box: ElementBox,
-): { width: string; height: string; maxHeight: string } =>
-  box.height === undefined
-    ? { width: `${box.width}%`, height: "", maxHeight: "100%" }
-    : { width: `${box.width}%`, height: `${box.height}%`, maxHeight: "" };
+  canRound: boolean = CAN_ROUND,
+): { width: string; height: string; maxHeight: string } => {
+  const size = (percent: number): string => (canRound ? `round(${percent}%, 1px)` : `${percent}%`);
+  return box.height === undefined
+    ? { width: size(box.width), height: "", maxHeight: "100%" }
+    : { width: size(box.width), height: size(box.height), maxHeight: "" };
+};
 
 /**
  * The keys that decide whether a live camera is forcing the ratio. Structural,

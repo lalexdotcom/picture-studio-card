@@ -491,14 +491,13 @@ describe("createResizeController", () => {
     expect(h.wrapper.style.height).toBe("");
   });
 
-  it("still commits a side gesture that moved by a single stored hundredth", () => {
-    // The guard must not become a threshold: anything that changes the number
-    // actually stored is a change.
+  it("still commits a side gesture that moved by a single pixel", () => {
+    // The guard must not become a threshold: anything that changes what is
+    // drawn is a change, and one pixel is the least that can.
     const h = setup({ grip: "bottom" });
     h.send("pointerdown", 80, 70);
-    // 300 px tall surface, so 0.03 px is a hundredth of a percent.
-    h.send("pointermove", 80, 70.03);
-    h.send("pointerup", 80, 70.03);
+    h.send("pointermove", 80, 71);
+    h.send("pointerup", 80, 71);
 
     expect(h.commits).toHaveLength(1);
   });
@@ -516,6 +515,69 @@ describe("createResizeController", () => {
     expect(frames).toBe(1);
     h.send("pointermove", 170, 90);
     expect(frames).toBe(2);
+  });
+});
+
+describe("whole pixels", () => {
+  /** Drawn on the pixels its stored numbers round to: 87.6 is 88, 80.8 is 81. */
+  const rounded = {
+    box: { x: 88, y: 66, width: 81, height: 61 },
+    intrinsic: 81 / 61,
+    geometry: { position: { left: 21.9, top: 22.1 }, width: 20.2, height: 20.2 },
+  };
+
+  for (const grip of ["bottom-right", "top-left", "right", "top"] as const) {
+    it(`commits nothing when ${grip} is pressed and released, whatever the pixels read back as`, () => {
+      for (const shiftKey of [false, true]) {
+        const h = setup({ ...rounded, grip });
+        const at = [grip.includes("left") ? 88 : 169, grip.includes("top") ? 66 : 127] as const;
+        h.send("pointerdown", ...at);
+        h.send("pointerup", ...at);
+        h.send("pointerdown", ...at);
+        h.send("pointermove", ...at, { shiftKey });
+        h.send("pointerup", ...at, { shiftKey });
+        expect(h.commits).toHaveLength(0);
+      }
+    });
+  }
+
+  it("commits nothing when a free corner comes back to a height that is not whole", () => {
+    // Keep-ratio: the picture makes the box 40.5 tall, and SHIFT writes 41.
+    const h = setup({ box: { x: 40, y: 30, width: 81, height: 40.5 } });
+    h.send("pointerdown", 121, 70.5);
+    h.send("pointermove", 200, 100, { shiftKey: true });
+    h.send("pointermove", 121, 70.5, { shiftKey: true });
+    h.send("pointerup", 121, 70.5, { shiftKey: true });
+    expect(h.commits).toHaveLength(0);
+  });
+
+  it("keeps the coordinates of a corner that did not move", () => {
+    const h = setup(rounded);
+    h.send("pointerdown", 169, 127);
+    h.send("pointermove", 209, 157, { shiftKey: true });
+    h.send("pointerup", 209, 157, { shiftKey: true });
+    expect(h.commits[0]?.geometry.position).toEqual(rounded.geometry.position);
+  });
+
+  it("writes whole pixels, on the edge it moves and on the one it holds", () => {
+    const h = setup({ ...rounded, grip: "top-left" });
+    h.send("pointerdown", 88, 66);
+    h.send("pointermove", 60.4, 40.7, { shiftKey: true });
+    const { left, top, width, height } = h.wrapper.style;
+    expect([left, top, width, height]).toEqual(["60px", "41px", "109px", "86px"]);
+  });
+
+  it("holds the stored point under ALT, though half of an odd size is not a pixel", () => {
+    const h = setup({
+      box: { x: 160, y: 130, width: 80, height: 40 },
+      anchor: "center",
+      grip: "right",
+      geometry: { position: { left: 50, top: 50 }, width: 20, height: 13.33 },
+    });
+    h.send("pointerdown", 240, 150);
+    h.send("pointermove", 250.5, 150, { altKey: true });
+    h.send("pointerup", 250.5, 150, { altKey: true });
+    expect(h.commits[0]?.geometry).toMatchObject({ position: { left: 50, top: 50 }, width: 25.25 });
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * The size of a picture element (icon or label), in the two halves of the
- * contract: the card declares `container-type: inline-size` on `.root`, the
- * element derives this clamp. `1cqw` is 1% of `.root`'s width, so the size
+ * contract: the card makes `.items` a size container, the element derives this
+ * clamp. `1cqw` is 1% of its width, which is the picture's, so the size
  * follows the card — which `vw`, following the window, cannot do in a
  * sections view.
  */

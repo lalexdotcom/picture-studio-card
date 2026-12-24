@@ -63,8 +63,22 @@ describe("normalizeElementBox, for a kind whose default box has a height", () =>
 });
 
 describe("elementBoxStyle", () => {
+  test("rounds both sizes to whole pixels where the browser can", () => {
+    expect(elementBoxStyle({ width: 40, height: 25 }, true)).toEqual({
+      width: "round(40%, 1px)",
+      height: "round(25%, 1px)",
+      maxHeight: "",
+    });
+    // No height to round: it comes from the picture.
+    expect(elementBoxStyle({ width: 40 }, true)).toEqual({
+      width: "round(40%, 1px)",
+      height: "",
+      maxHeight: "100%",
+    });
+  });
+
   test("keep-ratio leaves the height to the browser and bounds it", () => {
-    expect(elementBoxStyle({ width: 40 })).toEqual({
+    expect(elementBoxStyle({ width: 40 }, false)).toEqual({
       width: "40%",
       height: "",
       maxHeight: "100%",
@@ -72,7 +86,7 @@ describe("elementBoxStyle", () => {
   });
 
   test("an explicit height is written, and the clamp is released", () => {
-    expect(elementBoxStyle({ width: 40, height: 25 })).toEqual({
+    expect(elementBoxStyle({ width: 40, height: 25 }, false)).toEqual({
       width: "40%",
       height: "25%",
       maxHeight: "",

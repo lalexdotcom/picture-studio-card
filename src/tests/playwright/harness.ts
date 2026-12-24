@@ -303,7 +303,9 @@ const FRAME = 0.5;
  * the same four variables, so they agree with each other however stale they are.
  */
 export const expectFrameOnItem = (card: PictureStudioCard): void => {
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
   expect(item.left - frame.left).toBeCloseTo(FRAME, 1);
   expect(item.top - frame.top).toBeCloseTo(FRAME, 1);

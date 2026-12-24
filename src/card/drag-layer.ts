@@ -3,10 +3,10 @@ import {
   type AxisBounds,
   advance,
   axisOffset,
+  coordinateAt,
   OPEN_BOUNDS,
   type Position,
   positionStyle,
-  toPercent,
 } from "../position";
 
 interface Hit {
@@ -62,6 +62,13 @@ interface DragOptions {
    * keeps the controller free of any copy of the config.
    */
   getAnchor(index: number): Anchor;
+  /**
+   * The coordinates the item at this index is stored with, read as late as the
+   * anchor. An axis the gesture left on its pixel keeps its number: the item is
+   * drawn on whole pixels, so reading one back would answer up to half a pixel
+   * away from what the user chose.
+   */
+  getPosition(index: number): Position | undefined;
   onCommit(index: number, position: Position): void;
   /**
    * Every pointermove, with the coordinates the gesture would commit if it
@@ -126,6 +133,7 @@ interface DragState {
   surface: DOMRect;
   width: number;
   height: number;
+  /** Where the item is drawn, in whole pixels like everything written on it. */
   x: number;
   y: number;
   /** Per-axis travel limits, closed in on the first pointermove. */
@@ -168,6 +176,22 @@ export const createDragController = (options: DragOptions) => {
   let emptyPress: number | undefined;
   const now = (): number => (options.now ?? performance.now.bind(performance))();
 
+  /** What the gesture would store if it ended where it is now. */
+  const positionOf = (s: DragState): Position => {
+    const anchor = options.getAnchor(s.hit.index);
+    const stored = options.getPosition(s.hit.index);
+    return {
+      left:
+        stored && s.x === s.originX
+          ? stored.left
+          : coordinateAt(s.x, s.surface.width, s.width, axisOffset(anchor, "x")),
+      top:
+        stored && s.y === s.originY
+          ? stored.top
+          : coordinateAt(s.y, s.surface.height, s.height, axisOffset(anchor, "y")),
+    };
+  };
+
   const onPointerDown = (ev: PointerEvent): void => {
     if (ev.button !== 0) return;
     if (state) return; // ignore a second pointer while a drag is in progress
@@ -187,6 +211,10 @@ export const createDragController = (options: DragOptions) => {
 
     const box = hit.element.getBoundingClientRect();
     const surfaceBox = surface.getBoundingClientRect();
+    // Already whole wherever the browser rounds the position; elsewhere the item
+    // moves by half a pixel at most.
+    const x = Math.round(box.left - surfaceBox.left);
+    const y = Math.round(box.top - surfaceBox.top);
 
     state = {
       hit,
@@ -196,16 +224,16 @@ export const createDragController = (options: DragOptions) => {
       surface: surfaceBox,
       width: box.width,
       height: box.height,
-      x: box.left - surfaceBox.left,
-      y: box.top - surfaceBox.top,
+      x,
+      y,
       boundsX: OPEN_BOUNDS,
       boundsY: OPEN_BOUNDS,
       startX: ev.clientX,
       startY: ev.clientY,
       moved: false,
       downAt: now(),
-      originX: box.left - surfaceBox.left,
-      originY: box.top - surfaceBox.top,
+      originX: x,
+      originY: y,
       originStyle: {
         left: hit.element.style.left,
         top: hit.element.style.top,
@@ -224,8 +252,8 @@ export const createDragController = (options: DragOptions) => {
     // percentages shifts the badge down-right by a fraction of its own size —
     // its full size at 100/100 — until the first pointermove writes pixels.
     // These are the values the element already renders at, so nothing moves.
-    hit.element.style.left = `${state.x}px`;
-    hit.element.style.top = `${state.y}px`;
+    hit.element.style.left = `${x}px`;
+    hit.element.style.top = `${y}px`;
     hit.element.style.transform = "none";
     ev.preventDefault();
     ev.stopPropagation();
@@ -250,9 +278,10 @@ export const createDragController = (options: DragOptions) => {
       state.surface.height,
       state.height,
     );
-    state.x = nextX.px;
+    // The bounds are whole themselves, so rounding stays inside them.
+    state.x = Math.round(nextX.px);
     state.boundsX = nextX.bounds;
-    state.y = nextY.px;
+    state.y = Math.round(nextY.px);
     state.boundsY = nextY.bounds;
 
     state.hit.element.style.left = `${state.x}px`;
@@ -263,11 +292,7 @@ export const createDragController = (options: DragOptions) => {
       // caller that decides something from these coordinates decides it from
       // exactly what the release will store, so the decision never flips at
       // the end of the gesture.
-      const anchor = options.getAnchor(state.hit.index);
-      options.onMove(state.hit.index, {
-        left: toPercent(state.x, state.surface.width, state.width, axisOffset(anchor, "x")),
-        top: toPercent(state.y, state.surface.height, state.height, axisOffset(anchor, "y")),
-      });
+      options.onMove(state.hit.index, positionOf(state));
     }
     ev.preventDefault();
   };
@@ -279,8 +304,8 @@ export const createDragController = (options: DragOptions) => {
    */
   const endGesture = (ev: PointerEvent, cancelled: boolean): void => {
     if (!state || ev.pointerId !== state.pointerId) return;
-    const { hit, x, y, surface, width, height, moved, downAt, originX, originY, originStyle } =
-      state;
+    const ended = state;
+    const { hit, x, y, moved, downAt, originX, originY, originStyle } = ended;
     state = undefined;
 
     hit.element.releasePointerCapture(ev.pointerId);
@@ -308,17 +333,13 @@ export const createDragController = (options: DragOptions) => {
       hit.element.style.transform = originStyle.transform;
       options.onRestore?.();
     } else {
-      const anchor = options.getAnchor(hit.index);
-      const position: Position = {
-        left: toPercent(x, surface.width, width, axisOffset(anchor, "x")),
-        top: toPercent(y, surface.height, height, axisOffset(anchor, "y")),
-      };
+      const position = positionOf(ended);
 
       // Restored here and not only on the next setConfig: a drag that ends where
       // it started produces no config change, so no setConfig would come back, and
       // the badge would stay in raw pixels with no transform. Same geometry, so
       // there is no flash.
-      const style = positionStyle(position, anchor);
+      const style = positionStyle(position, options.getAnchor(hit.index));
       hit.element.style.left = style.left;
       hit.element.style.top = style.top;
       hit.element.style.transform = style.transform;
