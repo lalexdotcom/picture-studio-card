@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, rstest } from "@rstest/core";
 import type { EditorChannel } from "../../../broker";
 import { notifyEditors, registerEditor } from "../../../broker";
-import { PictureStudioCard } from "../../../card/picture-studio-card";
+import type { PictureStudioImage } from "../../../card/image-element";
+import { PictureStudioCard, resetAdoptionStash } from "../../../card/picture-studio-card";
 import {
   CARD_TAG,
   CARD_TYPE,
+  HOTSPOT_TAG,
   ICON_TAG,
   IMAGE_TAG,
   LABEL_TAG,
@@ -118,7 +120,7 @@ describe("a real change", () => {
     let selected: number | undefined = 1;
     const editor: EditorChannel = {
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => selected,
@@ -264,7 +266,7 @@ describe("visibility probes", () => {
 
   const EDITOR_STUB: EditorChannel = {
     patchPosition: () => {},
-    patchBox: () => {},
+    patchGeometry: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
@@ -385,7 +387,7 @@ describe("the condition marker", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -476,7 +478,7 @@ describe("editing flag on element rebuild", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -502,6 +504,44 @@ describe("editing flag on element rebuild", () => {
 
     // The rebuilt label element must receive editing=true, not default to false.
     expect(labelEl(card)?.editing).toBe(true);
+  });
+});
+
+describe("the preview flag on a hotspot", () => {
+  const WITH_HOTSPOT = {
+    type: CARD_TYPE,
+    image: "/local/plan.png",
+    items: [{ type: "element", config: { type: "hotspot", entity: "light.a" } }],
+  };
+  type Previewed = HTMLElement & { preview?: boolean; updateComplete: Promise<boolean> };
+  const hotspot = (card: PictureStudioCard): Previewed =>
+    root(card).querySelector(HOTSPOT_TAG) as Previewed;
+
+  // No editor: this is a dashboard put in edit mode, not the card's dialog.
+  it("follows the card's preview, both ways", async () => {
+    const card = await mountCard(WITH_HOTSPOT);
+    expect(hotspot(card).preview).toBe(false);
+
+    card.preview = true;
+    await flush();
+    expect((card as unknown as { editing: boolean }).editing).toBe(false);
+    expect(hotspot(card).preview).toBe(true);
+
+    card.preview = false;
+    await flush();
+    expect(hotspot(card).preview).toBe(false);
+  });
+
+  it("is given to a hotspot built while the card is already previewed", async () => {
+    const card = await mountCard(CONFIG_3);
+    card.preview = true;
+    await flush();
+
+    card.setConfig(WITH_HOTSPOT);
+    await card.updateComplete;
+    await flush();
+
+    expect(hotspot(card).preview).toBe(true);
   });
 });
 
@@ -631,7 +671,7 @@ describe("hui-error-badge display in editing mode", () => {
       card.preview = true;
       releaseEditor = registerEditor({
         patchPosition: () => {},
-        patchBox: () => {},
+        patchGeometry: () => {},
         patchAnchor: () => {},
         select: () => {},
         selectedIndex: () => undefined,
@@ -1166,7 +1206,7 @@ describe("the toolbar", () => {
     card.preview = true;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: () => {},
+      patchGeometry: () => {},
       patchAnchor: () => {},
       select: () => {},
       selectedIndex: () => undefined,
@@ -1197,11 +1237,11 @@ describe("the toolbar", () => {
         },
       ],
     });
-    let recorded: { index: number; box: Record<string, unknown> } | undefined;
+    let recorded: { index: number; geometry: Record<string, unknown> } | undefined;
     releaseEditor = registerEditor({
       patchPosition: () => {},
-      patchBox: (index, box) => {
-        recorded = { index, box: box as unknown as Record<string, unknown> };
+      patchGeometry: (index, geometry) => {
+        recorded = { index, geometry: geometry as unknown as Record<string, unknown> };
       },
       patchAnchor: () => {},
       select: () => {},
@@ -1220,9 +1260,9 @@ describe("the toolbar", () => {
     expect(recorded).toBeDefined();
     if (recorded === undefined) return; // narrow so the assertions below need no !
     expect(recorded.index).toBe(0);
-    // The key must be absent — `"height" in box` is the predicate every reader
-    // uses. `{ height: undefined }` would pass the value check and break the mode.
-    expect("height" in recorded.box).toBe(false);
+    // Keep-ratio is said by leaving the key out, as `geometryOf` does.
+    // `withGeometry` itself reads `height === undefined`.
+    expect("height" in recorded.geometry).toBe(false);
   });
 });
 
@@ -1264,7 +1304,7 @@ describe("the header", () => {
 describe("the preview reserves the height of the one it replaces", () => {
   const editorChannel = (): EditorChannel => ({
     patchPosition: () => {},
-    patchBox: () => {},
+    patchGeometry: () => {},
     patchAnchor: () => {},
     select: () => {},
     selectedIndex: () => undefined,
@@ -1542,12 +1582,12 @@ describe("resize handles", () => {
   const editing = async (config: unknown = HANDLED) => {
     installHelpers();
     const card = await mountCard(config);
-    const boxes: { index: number; box: unknown }[] = [];
+    const geometries: { index: number; geometry: unknown }[] = [];
     const selections: (number | undefined)[] = [];
     let selected: number | undefined = 0;
     releaseEditor = registerEditor({
       patchPosition: () => undefined,
-      patchBox: (index, box) => boxes.push({ index, box }),
+      patchGeometry: (index, geometry) => geometries.push({ index, geometry }),
       patchAnchor: () => undefined,
       select: (index) => {
         selected = index;
@@ -1560,7 +1600,7 @@ describe("resize handles", () => {
     notifyEditors();
     await card.updateComplete;
     await flush();
-    return { card, boxes, selections };
+    return { card, geometries, selections };
   };
 
   it("builds eight handles on the image and none on the icon", async () => {
@@ -1575,6 +1615,29 @@ describe("resize handles", () => {
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
   });
 
+  // From the config and not from a boolean: the card is what turns one into the
+  // other, and a live camera given side handles could be committed a height.
+  const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  it.each([
+    ["live", CORNERS],
+    ["auto", [...CORNERS, "top", "right", "bottom", "left"]],
+  ])("draws the grips a camera_view %s image allows", async (camera_view, expected) => {
+    const { card } = await editing({
+      ...HANDLED,
+      items: [
+        {
+          type: "element",
+          position: { top: "10%", left: "10%" },
+          config: { type: "image", width: 20, camera_image: "camera.front", camera_view },
+        },
+      ],
+    });
+    const grips = [...root(card).querySelectorAll(".handles .handle")].map(
+      (h) => (h as HTMLElement).dataset.grip,
+    );
+    expect(grips).toEqual(expected);
+  });
+
   it("renders an empty handles layer, last inside .root", async () => {
     const { card } = await editing();
     (card as unknown as { selected?: number }).selected = 1;
@@ -1587,6 +1650,20 @@ describe("resize handles", () => {
     // outline fallback would never fire again.
     expect(layer.childNodes.length).toBe(0);
     expect(rootEl.lastElementChild).toBe(layer);
+  });
+
+  it("measures the frame and its handles apart from the outline", async () => {
+    const rules = cssRules(PictureStudioCard.styles);
+    // What the tool mounts; the outline's selector only mentions the layer.
+    const handleRules = rules.filter((rule) => rule.selector.startsWith(".handles "));
+    expect(handleRules.length).toBeGreaterThan(0);
+    expect(handleRules.filter((rule) => rule.text.includes("--psc-ring-"))).toEqual([]);
+    expect(rules.get(".handles .frame rect")).toContain("stroke-width: var(--psc-frame-width)");
+  });
+
+  it("turns a selected item's dashes off through a property the item inherits", async () => {
+    const rules = cssRules(PictureStudioCard.styles);
+    expect(rules.get(".editing .item.selected")).toBe("--psc-zone-line: transparent;");
   });
 
   it("names each handle's grip, which is what the hit test reads", async () => {
@@ -1890,6 +1967,67 @@ describe("a rebuilt card takes over its predecessor's nodes", () => {
 
     expect(wrappers(second)).toHaveLength(1);
     expect(wrappers(second)[0]).not.toBe(kept[0]);
+  });
+
+  // An image with no source: it draws its placeholder while editing and nothing
+  // otherwise, so what the adopted element was told shows on screen.
+  const SOURCELESS = {
+    type: CARD_TYPE,
+    image: "/local/plan.png",
+    items: [{ type: "element", config: { type: "image" } }],
+  };
+  const EDITOR: EditorChannel = {
+    patchPosition: () => {},
+    patchGeometry: () => {},
+    patchAnchor: () => {},
+    select: () => {},
+    selectedIndex: () => undefined,
+  };
+  type Flagged = PictureStudioImage & { editing: boolean };
+  const image = (card: PictureStudioCard): Flagged =>
+    root(card).querySelector(IMAGE_TAG) as Flagged;
+
+  it("tells the elements it adopts that it is being edited", async () => {
+    // Closing the dialog: the editor goes first, so the preview stops editing
+    // and then leaves its elements behind. The next dialog's preview adopts them
+    // with its own editor already there.
+    resetAdoptionStash();
+    const host = document.createElement("hui-card");
+    document.body.append(host);
+    releaseEditor = registerEditor(EDITOR);
+    const first = await mountIn(host, SOURCELESS);
+    const kept = image(first);
+    releaseEditor();
+    await flush();
+    expect(kept.editing).toBe(false);
+    first.remove();
+
+    releaseEditor = registerEditor(EDITOR);
+    const second = await mountIn(host, SOURCELESS);
+
+    expect(image(second)).toBe(kept);
+    expect(kept.editing).toBe(true);
+    expect(kept.renderRoot.querySelector(".placeholder")).not.toBeNull();
+  });
+
+  it("tells the elements it adopts that it is not being edited", async () => {
+    // The other way round: the outgoing preview left while still editing, and
+    // the one that takes over has no editor.
+    resetAdoptionStash();
+    const host = document.createElement("hui-card");
+    document.body.append(host);
+    releaseEditor = registerEditor(EDITOR);
+    const first = await mountIn(host, SOURCELESS);
+    const kept = image(first);
+    first.remove();
+    expect(kept.editing).toBe(true);
+    releaseEditor();
+
+    const second = await mountIn(host, SOURCELESS);
+
+    expect(image(second)).toBe(kept);
+    expect(kept.editing).toBe(false);
+    expect(kept.renderRoot.querySelector(".placeholder")).toBeNull();
   });
 
   it("leaves a card that is not the dialog's preview out of it", async () => {

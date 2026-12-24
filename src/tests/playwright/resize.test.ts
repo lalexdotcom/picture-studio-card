@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import {
   cleanup,
+  drag,
   enterEditing,
+  expectFrameOnItem,
   flush,
   LAYER,
   mountCard,
@@ -50,22 +52,6 @@ const armed = async (config: unknown) => {
   await card.updateComplete;
   const handle = root(card).querySelector(".handles .handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
-};
-
-/** `--psc-ring-centre` at its default: how far the frame stands off the item. */
-const RING = 2;
-
-/**
- * The frame against the ITEM, never against the handles: both are placed from
- * the same four variables, so they agree with each other however stale they are.
- */
-const expectFrameOnItem = (card: Awaited<ReturnType<typeof mountCard>>): void => {
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
-  const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
-  expect(item.left - frame.left).toBeCloseTo(RING, 1);
-  expect(item.top - frame.top).toBeCloseTo(RING, 1);
-  expect(frame.right - item.right).toBeCloseTo(RING, 1);
-  expect(frame.bottom - item.bottom).toBeCloseTo(RING, 1);
 };
 
 const cancel = async (target: HTMLElement): Promise<void> => {
@@ -184,20 +170,19 @@ it("stops at the background without distorting on the way", async () => {
  * The alignment claim, which only a real layout can make: a corner handle must
  * sit on the line the eye follows, and that line is not the item's box.
  *
- * The selection frame is an SVG whose box is grown by `--psc-ring-centre` on
- * each side: an SVG stroke straddles its path, so the stroke's centre line falls
- * exactly where the old CSS outline's centre line was. The handle centre is
- * therefore the frame's edge — no arithmetic needed. Measured in Chromium before
- * the fix: every handle sat 2 px inside the ring — a fifth of a 10 px handle,
- * and visible.
+ * The selection frame is an SVG path grown by `--psc-frame-centre` on each side:
+ * a stroke straddles its path, so the middle of the line is the path's own edge,
+ * and so is a handle's centre — no arithmetic needed.
  */
-it("centres every handle on the selection ring, not on the box it surrounds", async () => {
+it("centres every handle on the frame's line, not on the box it surrounds", async () => {
   const { card, wrapper } = await armed(imageCard("/wide-2x1.png", 30));
   // Home Assistant always defines it; the harness does not, and without it the
   // whole `stroke` shorthand is invalid at computed-value time and the frame is
   // invisible. Reading a frame nobody paints would make this test assert nothing.
   card.style.setProperty("--primary-color", "#03a9f4");
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
   const box = wrapper.getBoundingClientRect();
   // Verifies that width: 30 was applied; a dead key would produce the 20 % default.
@@ -208,14 +193,17 @@ it("centres every handle on the selection ring, not on the box it surrounds", as
   };
 
   const middle = { x: (frame.left + frame.right) / 2, y: (frame.top + frame.bottom) / 2 };
+  // Exact across the edge; along it, half a pixel off the middle when the edge has
+  // an even length, because a handle is an odd number of whole pixels.
   for (const [grip, x, y] of [
     ["top", middle.x, frame.top],
     ["bottom", middle.x, frame.bottom],
     ["left", frame.left, middle.y],
     ["right", frame.right, middle.y],
   ] as const) {
-    expect(centre(grip).x).toBeCloseTo(x, 1);
-    expect(centre(grip).y).toBeCloseTo(y, 1);
+    const alongX = grip === "top" || grip === "bottom";
+    expect(Math.abs(centre(grip).x - x)).toBeLessThanOrEqual(alongX ? 0.5 : 0.05);
+    expect(Math.abs(centre(grip).y - y)).toBeLessThanOrEqual(alongX ? 0.05 : 0.5);
   }
 
   const corner = centre("top-left");
@@ -242,7 +230,9 @@ it("handles follow the item during a resize gesture", async () => {
   await press(card, handle, { x: 80, y: 40 });
   await move(card, handle, { x: 160, y: 80 });
 
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
@@ -267,7 +257,7 @@ it("handles follow the item during a resize gesture", async () => {
  * commit so setConfig is not called — but the frame was drawn during the gesture
  * and stays until the tool is cleared, so the assertion still holds.
  */
-it("handles stay on the ring after a resize commits", async () => {
+it("handles stay on the frame after a resize commits", async () => {
   const { card, handle } = await armed(imageCard("/wide-2x1.png", 20));
   card.style.setProperty("--primary-color", "#03a9f4");
 
@@ -275,7 +265,9 @@ it("handles stay on the ring after a resize commits", async () => {
   await move(card, handle, { x: 160, y: 80 });
   await release(card, handle, { x: 160, y: 80 });
 
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
@@ -316,7 +308,9 @@ it("handles follow the item during a body drag", async () => {
   await press(card, wrapper, { x: cx, y: cy });
   await move(card, wrapper, { x: cx + 60, y: cy });
 
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
   if (frame.width === 0) throw new Error("the frame is not drawn");
 
   const centre = (grip: string): { x: number; y: number } => {
@@ -467,4 +461,32 @@ it("outlines a selected badge and frames a selected image", async () => {
   await card.updateComplete;
   expect(getComputedStyle(imageWrapper).outlineStyle).toBe("none");
   expect(root(card).querySelector(".handles .frame")).toBeTruthy();
+});
+
+/**
+ * The tool names a position only when the gesture moved it; what reaches the
+ * editor is a whole geometry all the same.
+ */
+it("commits a whole geometry, keeping a position the gesture did not move", async () => {
+  const { card, spy, handle } = await armed(imageCard("/a-2x1.png", 20));
+  const grip = rectInLayer(card, handle);
+  const from = { x: grip.left + grip.width / 2, y: grip.top + grip.height / 2 };
+
+  await drag(card, handle, [from, { x: from.x + 80, y: from.y + 40 }]);
+
+  expect(spy.geometries).toHaveLength(1);
+  expect(spy.geometries[0]?.index).toBe(0);
+  expect(spy.geometries[0]?.geometry.position).toEqual({ left: 0, top: 0 });
+  expect(spy.geometries[0]?.geometry.width).toBeGreaterThan(20);
+  expect(spy.geometries[0]?.geometry).not.toHaveProperty("height");
+});
+
+it("stands the frame's line against the item's edge, on all four sides", async () => {
+  const { card } = await armed(imageCard("/wide-2x1.png", 30));
+  card.style.setProperty("--primary-color", "#03a9f4");
+  const line = root(card).querySelector(".handles .frame rect") as SVGRectElement;
+
+  // Half the line out from the item: its inner side is on the edge it moves.
+  expectFrameOnItem(card);
+  expect(getComputedStyle(line).strokeWidth).toBe("1px");
 });

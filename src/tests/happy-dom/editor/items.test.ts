@@ -4,6 +4,7 @@ import {
   addItem,
   elementShowsNothing,
   itemsSeverity,
+  lacksValidInteraction,
   moveItem,
   removeItem,
   replaceConfig,
@@ -300,6 +301,35 @@ describe("rowLabel for an element", () => {
 
   it("falls back to the kind when there is no entity yet", () => {
     expect(rowLabel(icon({}))).toEqual({ primary: "state-icon" });
+  });
+
+  describe("a hotspot", () => {
+    const hotspot = (config: Record<string, unknown>): PictureItem =>
+      ({
+        type: "element",
+        position: DEFAULT_POSITION,
+        anchor: DEFAULT_ANCHOR,
+        config: { type: "hotspot", width: 25, height: 25, ...config },
+      }) as unknown as PictureItem;
+    const hass = {
+      language: "en",
+      localize: () => "",
+      states: { "light.pool": { attributes: {} } },
+      formatEntityName: (_s: unknown, part?: unknown): string =>
+        (part as { type?: string } | undefined)?.type === "entity" ? "Pool light" : "",
+    } as never;
+
+    it("is named after its entity", () => {
+      expect(rowLabel(hotspot({ entity: "light.pool" }), hass)).toEqual({ primary: "Pool light" });
+    });
+
+    it("says what it is when it has no entity", () => {
+      expect(rowLabel(hotspot({}), hass)).toEqual({ primary: "Clickable area" });
+    });
+
+    it("shows the id of an entity Home Assistant does not have", () => {
+      expect(rowLabel(hotspot({ entity: "light.gone" }), hass)).toEqual({ primary: "light.gone" });
+    });
   });
 
   it("ignores `name`, which may hold composed sentinels", () => {
@@ -621,5 +651,35 @@ describe("itemsSeverity", () => {
     // probe, no timer. badgeIsBroken decides synchronously via !isSupportedBadgeType,
     // and itemsSeverity mirrors the same check so the two stay in sync.
     expect(itemsSeverity([badge({ type: "state-label" })])).toBe("error");
+  });
+});
+
+describe("lacksValidInteraction", () => {
+  const item = (config: Record<string, unknown>): PictureItem =>
+    ({
+      type: "element",
+      position: { top: 0, left: 0 },
+      anchor: "auto",
+      config,
+    }) as unknown as PictureItem;
+  const inert = item({ type: "hotspot", width: 25, height: 25 });
+  const valid = item({ type: "hotspot", width: 25, height: 25, entity: "light.a" });
+
+  it("is true for a hotspot no gesture can act on", () => {
+    expect(lacksValidInteraction(inert)).toBe(true);
+    expect(lacksValidInteraction(valid)).toBe(false);
+  });
+
+  // An icon is there to show its entity, whatever its gestures do.
+  it("asks nothing of the other kinds", () => {
+    expect(lacksValidInteraction(item({ type: "state-icon" }))).toBe(false);
+    expect(lacksValidInteraction(item({ type: "image", tap_action: { action: "none" } }))).toBe(
+      false,
+    );
+  });
+
+  it("raises the section to a warning", () => {
+    expect(itemsSeverity([inert])).toBe("warning");
+    expect(itemsSeverity([valid])).toBeUndefined();
   });
 });

@@ -1,4 +1,5 @@
-import type { ImageBox } from "./image-box";
+import type { ElementBox } from "./element-box";
+import type { BoxGeometry } from "./element-geometry";
 import type { Anchor, Position } from "./position";
 
 /**
@@ -29,14 +30,14 @@ export type SelectOrigin = "list" | "picture";
 export interface EditorChannel {
   patchPosition(index: number, position: Position): void;
   /**
-   * An image element's box, and — when the gesture moved it — its position, in
-   * **one** write. `patchAnchor`'s comment says why two would not do: they would
-   * render the new box against the old coordinates for a frame.
+   * A boxed element's size and position, in **one** write. `patchAnchor`'s
+   * comment says why two would not do: they would render the new box against the
+   * old coordinates for a frame.
    *
-   * `box` carries `height` by its presence. Omitting the key is what keep-ratio
-   * *is*, so this must never write `height: undefined`.
+   * `geometry` carries `height` by its presence. Omitting the key is what
+   * keep-ratio *is*, so this must never write `height: undefined`.
    */
-  patchBox(index: number, box: ImageBox, position?: Position): void;
+  patchGeometry(index: number, geometry: BoxGeometry): void;
   patchAnchor(index: number, anchor: Anchor): void;
   /**
    * Open a badge's own form, the same way the pencil in the list does, or clear
@@ -108,7 +109,7 @@ export interface CardChannel {
    * what the config stores: a live camera's height is dropped for rendering
    * only, which is precisely the case this exists for.
    */
-  refit(index: number, box: ImageBox): Position | undefined;
+  refit(index: number, box: ElementBox): Position | undefined;
 }
 
 const editors = new Set<EditorChannel>();

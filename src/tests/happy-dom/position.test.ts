@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@rstest/core";
 import {
   ANCHOR_OFFSETS,
+  type Anchor,
   advance,
   axisOffset,
+  coordinateAt,
   DEFAULT_ANCHOR,
   DEFAULT_POSITION,
   markerCorner,
@@ -16,6 +18,7 @@ import {
   tighten,
   toPercent,
   toPx,
+  wholeWithin,
 } from "../../position";
 
 describe("parsePercent", () => {
@@ -278,41 +281,125 @@ describe("reanchor", () => {
 });
 
 describe("positionStyle", () => {
-  it("derives an auto translate from the coordinates themselves", () => {
-    expect(positionStyle({ top: 30, left: 45 }, "auto")).toEqual({
-      top: "30%",
-      left: "45%",
-      transform: "translate(-45%, -30%)",
+  describe("where the browser can round", () => {
+    const style = (p: { top: number; left: number }, anchor: Anchor) =>
+      positionStyle(p, anchor, true);
+
+    it("rounds the coordinate and the anchor's share once, as a sum", () => {
+      expect(style({ top: 30, left: 45 }, "auto")).toEqual({
+        top: "0px",
+        left: "0px",
+        transform: "translate(round(45cqw - 45%, 1px), round(30cqh - 30%, 1px))",
+      });
+    });
+
+    it("pins the item's share under a fixed anchor, whatever the coordinates", () => {
+      expect(style({ top: 90, left: 10 }, "center").transform).toBe(
+        "translate(round(10cqw - 50%, 1px), round(90cqh - 50%, 1px))",
+      );
+      expect(style({ top: 30, left: 45 }, "top-left").transform).toBe(
+        "translate(round(45cqw - 0%, 1px), round(30cqh - 0%, 1px))",
+      );
     });
   });
 
-  it("anchors flush to the bottom-right at 100, under auto", () => {
-    expect(positionStyle({ top: 100, left: 100 }, "auto")).toEqual({
-      top: "100%",
-      left: "100%",
-      transform: "translate(-100%, -100%)",
+  describe("where it cannot", () => {
+    const style = (p: { top: number; left: number }, anchor: Anchor) =>
+      positionStyle(p, anchor, false);
+
+    it("derives an auto translate from the coordinates themselves", () => {
+      expect(style({ top: 30, left: 45 }, "auto")).toEqual({
+        top: "30%",
+        left: "45%",
+        transform: "translate(-45%, -30%)",
+      });
+    });
+
+    it("anchors flush to the bottom-right at 100, under auto", () => {
+      expect(style({ top: 100, left: 100 }, "auto")).toEqual({
+        top: "100%",
+        left: "100%",
+        transform: "translate(-100%, -100%)",
+      });
+    });
+
+    it("pins the translate under a fixed anchor, whatever the coordinates", () => {
+      expect(style({ top: 30, left: 45 }, "center")).toEqual({
+        top: "30%",
+        left: "45%",
+        transform: "translate(-50%, -50%)",
+      });
+      expect(style({ top: 90, left: 10 }, "center")).toEqual({
+        top: "90%",
+        left: "10%",
+        transform: "translate(-50%, -50%)",
+      });
+    });
+
+    it("emits no translate at all for top-left", () => {
+      expect(style({ top: 30, left: 45 }, "top-left")).toEqual({
+        top: "30%",
+        left: "45%",
+        transform: "translate(-0%, -0%)",
+      });
     });
   });
+});
 
-  it("pins the translate under a fixed anchor, whatever the coordinates", () => {
-    expect(positionStyle({ top: 30, left: 45 }, "center")).toEqual({
-      top: "30%",
-      left: "45%",
-      transform: "translate(-50%, -50%)",
-    });
-    expect(positionStyle({ top: 90, left: 10 }, "center")).toEqual({
-      top: "90%",
-      left: "10%",
-      transform: "translate(-50%, -50%)",
-    });
+describe("wholeWithin", () => {
+  it("rounds to the nearest pixel", () => {
+    expect(wholeWithin(80.4, OPEN_BOUNDS)).toBe(80);
+    expect(wholeWithin(80.6, OPEN_BOUNDS)).toBe(81);
+    expect(wholeWithin(-3.6, OPEN_BOUNDS)).toBe(-4);
   });
 
-  it("emits no translate at all for top-left", () => {
-    expect(positionStyle({ top: 30, left: 45 }, "top-left")).toEqual({
-      top: "30%",
-      left: "45%",
-      transform: "translate(-0%, -0%)",
-    });
+  it("rounds inwards rather than past a bound", () => {
+    expect(wholeWithin(280.6, { lo: 0, hi: 280.6 })).toBe(280);
+    expect(wholeWithin(24.4, { lo: 24.4, hi: 90 })).toBe(25);
+  });
+
+  it("reads a bound a measurement left a hair short as the pixel it is", () => {
+    expect(wholeWithin(280, { lo: 0, hi: 279.99998 })).toBe(280);
+  });
+});
+
+describe("coordinateAt", () => {
+  it("stores the edge for the pixel the edge is drawn on", () => {
+    // Free spans of 160.6 and 160.4, drawn at 161 and 160.
+    expect(coordinateAt(161, 200.6, 40, null)).toBe(100);
+    expect(coordinateAt(160, 200.4, 40, null)).toBe(100);
+    expect(coordinateAt(161, 200.6, 40, 100)).toBe(100);
+    // Under center the edge is half the item short of 100.
+    expect(coordinateAt(161, 200.6, 40, 50)).toBe(90.03);
+    expect(coordinateAt(0, 200.6, 40, null)).toBe(0);
+  });
+
+  it("stores the pixel anywhere else", () => {
+    expect(coordinateAt(80, 200, 40, null)).toBe(50);
+    expect(coordinateAt(220, 200, 40, 0)).toBe(110);
+  });
+
+  it("takes the near edge when the item leaves less than a pixel free", () => {
+    expect(coordinateAt(0, 200.4, 200, null)).toBe(0);
+  });
+});
+
+describe("holding an item where it is drawn", () => {
+  it("keeps the exact coordinate when it already draws the same pixel", () => {
+    // 22 % of 468 is 102.96, drawn at 103 — which would read back as 22.01.
+    const container = { width: 468, height: 468 };
+    const element = { width: 94, height: 94 };
+    const position = { left: 22, top: 22 };
+    expect(reanchor(position, "top-left", "top-left", container, element)).toEqual(position);
+  });
+
+  it("falls back on the drawn pixel when two decimals would land on the next one", () => {
+    // 12.5 % of 1004 is 125.5, drawn at 126. Under center that is 17.4801...%,
+    // and 17.48 % would draw 125.
+    const container = { width: 1004, height: 1004 };
+    const element = { width: 100, height: 100 };
+    const next = reanchor({ left: 12.5, top: 12.5 }, "top-left", "center", container, element);
+    expect(Math.round((next.left * 1004) / 100 - 50)).toBe(126);
   });
 });
 
@@ -320,6 +407,11 @@ describe("tighten", () => {
   // container 200, element 40 -> span 160.
   it("closes open bounds onto the span when the item is inside", () => {
     expect(tighten(OPEN_BOUNDS, 80, 200, 40)).toEqual({ lo: 0, hi: 160 });
+  });
+
+  it("ends on the pixel a fractional edge is drawn on", () => {
+    expect(tighten(OPEN_BOUNDS, 80, 200.6, 40).hi).toBe(161);
+    expect(tighten(OPEN_BOUNDS, 80, 200.4, 40).hi).toBe(160);
   });
 
   it("widens only on the side the item overflows", () => {

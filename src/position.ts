@@ -99,6 +99,13 @@ export const storedPosition = (position: Position): StoredPosition => ({
 /** The travel available to the element inside the container, never negative. */
 const span = (container: number, element: number): number => Math.max(0, container - element);
 
+/**
+ * The pixel a computed offset is drawn on. Halves go up, as in CSS `round()`, and
+ * in single precision, as in a browser: 8.2 % of 250 is a hair under 20.5 in
+ * JavaScript and 20.5 on screen.
+ */
+export const drawnPx = (px: number): number => Math.round(Math.fround(px));
+
 /** The pixel interval a drag may move within, on one axis. */
 export interface AxisBounds {
   lo: number;
@@ -115,6 +122,9 @@ export const OPEN_BOUNDS: AxisBounds = {
  * Close the bounds around where the item currently is. The interval only ever
  * shrinks toward [0, span]: an item that already overflows can be pulled back
  * but never pushed further out, and once it is inside it cannot leave again.
+ *
+ * The far end is the pixel an item stored at 100 % is drawn on, up to half a pixel
+ * past a fractional edge: stopping short of it would make the edge unreachable.
  */
 export const tighten = (
   bounds: AxisBounds,
@@ -123,7 +133,7 @@ export const tighten = (
   element: number,
 ): AxisBounds => ({
   lo: Math.max(bounds.lo, Math.min(0, current)),
-  hi: Math.min(bounds.hi, Math.max(span(container, element), current)),
+  hi: Math.min(bounds.hi, Math.max(drawnPx(span(container, element)), current)),
 });
 
 /**
@@ -199,10 +209,64 @@ export const toPercent = (
   return container === 0 ? 0 : round2((100 * (px + (element * offset) / 100)) / container);
 };
 
+/** How far a measurement strays from the pixel it is on: a browser lays out in 64ths. */
+export const GRAIN = 1 / 64;
+
 /**
- * Re-express a position under a different anchor without moving the item.
- * Exact in every case, including an item that already overflows, because
- * percentages are unbounded.
+ * The whole pixel nearest to `px` that is still inside the bounds, so rounding
+ * never undoes a clamp.
+ */
+export const wholeWithin = (px: number, bounds: AxisBounds): number => {
+  const whole = Math.round(px);
+  if (whole > bounds.hi + GRAIN) return Math.floor(bounds.hi + GRAIN);
+  if (whole < bounds.lo - GRAIN) return Math.ceil(bounds.lo - GRAIN);
+  return whole;
+};
+
+/**
+ * The coordinate that keeps an item on the pixel it is drawn on.
+ *
+ * The exact conversion comes first: rounding before it would shift by up to half
+ * a pixel a coordinate that converts back to itself. But it has two decimals,
+ * and an offset next to a half can come out on the other side of it; the pixel
+ * itself is then what gets converted.
+ */
+export const holdingPercent = (
+  px: number,
+  container: number,
+  element: number,
+  offset: number | null,
+): number => {
+  const exact = toPercent(px, container, element, offset);
+  const drawn = drawnPx(px);
+  return drawnPx(toPx(exact, container, element, offset)) === drawn
+    ? exact
+    : toPercent(drawn, container, element, offset);
+};
+
+/**
+ * What a gesture stores for an item it left on the pixel `px`.
+ *
+ * On the pixel of an edge that is the edge itself, not the pixel: under `auto`,
+ * 100 and not the 99.8 a fractional picture would answer. The item then stays
+ * flush at every size the card takes, and is drawn on the same pixel at this one.
+ */
+export const coordinateAt = (
+  px: number,
+  container: number,
+  element: number,
+  offset: number | null,
+): number => {
+  const far = span(container, element);
+  return px !== 0 && px === drawnPx(far)
+    ? holdingPercent(far, container, element, offset)
+    : toPercent(px, container, element, offset);
+};
+
+/**
+ * Re-express a position under a different anchor without moving the item: it
+ * stays on the pixel it is drawn on, including when it already overflows,
+ * because percentages are unbounded.
  */
 export const reanchor = (
   position: Position,
@@ -211,13 +275,13 @@ export const reanchor = (
   container: { width: number; height: number },
   element: { width: number; height: number },
 ): Position => ({
-  left: toPercent(
+  left: holdingPercent(
     toPx(position.left, container.width, element.width, axisOffset(from, "x")),
     container.width,
     element.width,
     axisOffset(to, "x"),
   ),
-  top: toPercent(
+  top: holdingPercent(
     toPx(position.top, container.height, element.height, axisOffset(from, "y")),
     container.height,
     element.height,
@@ -225,12 +289,43 @@ export const reanchor = (
   ),
 });
 
-/** Derive the CSS. Never stored — always computed from the stored numbers. */
+/**
+ * Whether the browser can round a length made of container units and
+ * percentages. Asked once, at load: positions are written on every state push.
+ *
+ * Without it nothing rounded may be written at all. The browser would drop the
+ * declaration, and every item would land in the corner.
+ */
+export const CAN_ROUND: boolean =
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("transform", "translate(round(1cqw - 1%, 1px), 0px)");
+
+/**
+ * Derive the CSS. Never stored — always computed from the stored numbers.
+ *
+ * The item lands on whole pixels, so its edges are sharp and what is drawn
+ * around it can follow them. The coordinate and the anchor's share are rounded
+ * ONCE, as a sum: rounded apart, their errors add up to nearly a pixel. That is
+ * why the coordinate is in container units, which a transform can mix with the
+ * item's own percentages; they resolve against `.items`.
+ */
 export const positionStyle = (
   p: Position,
   anchor: Anchor,
-): { top: string; left: string; transform: string } => ({
-  top: `${p.top}%`,
-  left: `${p.left}%`,
-  transform: `translate(-${axisOffset(anchor, "x") ?? p.left}%, -${axisOffset(anchor, "y") ?? p.top}%)`,
-});
+  canRound: boolean = CAN_ROUND,
+): { top: string; left: string; transform: string } => {
+  const x = axisOffset(anchor, "x") ?? p.left;
+  const y = axisOffset(anchor, "y") ?? p.top;
+  return canRound
+    ? {
+        top: "0px",
+        left: "0px",
+        transform: `translate(round(${p.left}cqw - ${x}%, 1px), round(${p.top}cqh - ${y}%, 1px))`,
+      }
+    : {
+        top: `${p.top}%`,
+        left: `${p.left}%`,
+        transform: `translate(-${x}%, -${y}%)`,
+      };
+};

@@ -639,6 +639,15 @@ describe("PictureStudioElementForm — content panel", () => {
 
   // --- Panel structure (both kinds) ---
 
+  it("heads the hotspot's form with its name", async () => {
+    const form = document.createElement(ELEMENT_FORM_TAG) as PictureStudioElementForm;
+    form.hass = { language: "fr", states: {}, localize: () => "" } as never;
+    form.element = { type: "hotspot", width: 25, height: 25 };
+    document.body.append(form);
+    await form.updateComplete;
+    expect(form.shadowRoot?.querySelector(".title")?.textContent).toBe("Zone cliquable");
+  });
+
   it("content panel has the right title for a state-icon", async () => {
     const form = await mountForm({ type: "state-icon", size: DEFAULT_ICON_SIZE });
     const panel = form.shadowRoot?.querySelector("ha-expansion-panel");

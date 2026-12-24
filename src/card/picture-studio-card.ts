@@ -4,6 +4,7 @@ import {
   BACKGROUND_KEYS,
   EDITOR_TAG,
   type ElementConfig,
+  HOTSPOT_TAG,
   hasHeading,
   hasVisibility,
   ICON_TAG,
@@ -17,20 +18,20 @@ import {
   PROBE_TYPE,
   stubConfig,
 } from "../config";
-import { effectiveBox, type ImageBox, imageBoxStyle } from "../image-box";
+import { type ElementBox, elementBoxStyle } from "../element-box";
+import { boxStyleOf, geometryOf, isBoxed, ratioModeOf } from "../element-geometry";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
 import {
   type Anchor,
   axisOffset,
-  DEFAULT_POSITION,
+  holdingPercent,
   type MarkerCorner,
   markerCorner,
   type Position,
   positionStyle,
   reanchor,
-  toPercent,
   toPx,
 } from "../position";
 
@@ -167,6 +168,7 @@ const ELEMENT_KIND_CLASS: Record<ElementConfig["type"], string> = {
   "state-icon": "icon",
   "state-label": "label",
   image: "image",
+  hotspot: "hotspot",
 };
 
 export class PictureStudioCard extends LitElement {
@@ -236,10 +238,14 @@ export class PictureStudioCard extends LitElement {
       if (!item || item.type === "unknown") return "auto";
       return item.anchor ?? "auto";
     },
+    getPosition: (index) => {
+      const item = this._config?.items[index];
+      return !item || item.type === "unknown" ? undefined : item.position;
+    },
     onCommit: (index, position) => activeEditor()?.patchPosition(index, position),
     // The marker has to keep pointing inward for the whole gesture: it hangs
-    // off the wrapper, and ha-card scrolls vertically, so a corner left on the
-    // trailing side raises a scrollbar under the pointer mid-drag.
+    // off the wrapper, so a corner left on the trailing side ends up past the
+    // edge of the card, which cuts it off mid-drag.
     onMove: (index, position) => {
       const wrapper = this._wrappers[index];
       if (wrapper?.classList.contains("conditional")) {
@@ -257,22 +263,7 @@ export class PictureStudioCard extends LitElement {
 
   private _resize = createResizeTool({
     getSurface: () => this.renderRoot.querySelector(".items"),
-    getAnchor: (index) => {
-      const item = this._config?.items[index];
-      if (!item || item.type === "unknown") return "auto";
-      return item.anchor ?? "auto";
-    },
-    getPosition: (index) => {
-      const item = this._config?.items[index];
-      return item && item.type !== "unknown" ? item.position : { ...DEFAULT_POSITION };
-    },
-    getConfig: (index) => {
-      const item = this._config?.items[index];
-      if (!item || item.type !== "element" || item.config.type !== "image") return undefined;
-      return item.config;
-    },
-    getWrapper: (index) => this._wrappers[index],
-    onCommit: (index, box, position) => activeEditor()?.patchBox(index, box, position),
+    onCommit: (index, geometry) => activeEditor()?.patchGeometry(index, geometry),
     onStretch: (index, stretched) => {
       const child = this._elements[index] as (HTMLElement & { stretch?: boolean }) | undefined;
       if (child) child.stretch = stretched;
@@ -461,13 +452,29 @@ export class PictureStudioCard extends LitElement {
       this._unregisterCard = undefined;
     }
 
-    // Elements only. A badge is a third party: inventing a property on it is the
-    // same trespass as writing our keys into its config.
+    this._flagElements();
+  }
+
+  /**
+   * Tell the elements already built what the card knows about itself.
+   * `_createChild` does it for a new one; this covers the ones that exist
+   * already, when an answer changes and when they are adopted.
+   *
+   * Elements only. A badge is a third party: inventing a property on it is the
+   * same trespass as writing our keys into its config.
+   */
+  private _flagElements(): void {
     this._config?.items.forEach((item, index) => {
       if (item.type !== "element") return;
       const child = this._elements[index];
-      if (child) (child as HTMLElement & { editing?: boolean }).editing = this.editing;
+      if (child) this._flagElement(child);
     });
+  }
+
+  private _flagElement(child: object): void {
+    const element = child as { editing?: boolean; preview?: boolean };
+    element.editing = this.editing;
+    element.preview = this.preview;
   }
 
   connectedCallback(): void {
@@ -552,7 +559,7 @@ export class PictureStudioCard extends LitElement {
     // preview is in the gate because editing DERIVES from it: _syncEditingAndDrag
     // is what sets editing, so waiting for editing to change would mean it never
     // does. _config is in it because .root — which the drag attaches to — only
-    // exists once _config does.
+    // exists once _config does. The same call hands both flags to the elements.
     if (configChanged || changed.has("preview") || changed.has("editing")) {
       this._syncEditingAndDrag();
     }
@@ -736,6 +743,10 @@ export class PictureStudioCard extends LitElement {
     this._wrappers = stash.wrappers;
     this._probes = stash.probes;
     this._renderedTypes = stash.renderedTypes;
+    // They still carry what the outgoing card last told them, and our own answer
+    // went round before they were here: a dialog that closed left its elements
+    // not editing, and the next one adopts them already editing.
+    this._flagElements();
   }
 
   /**
@@ -989,16 +1000,16 @@ export class PictureStudioCard extends LitElement {
     if (item.config.type === "state-label") tag = LABEL_TAG;
     else if (item.config.type === "state-icon") tag = ICON_TAG;
     else if (item.config.type === "image") tag = IMAGE_TAG;
+    else if (item.config.type === "hotspot") tag = HOTSPOT_TAG;
     // No else. An unknown kind never reaches this method — normalizeElementConfig
     // raises first — and defaulting it to the icon would corrupt its config with
-    // icon-only keys the day a third kind exists.
+    // icon-only keys.
     if (!tag) return undefined;
     const el = document.createElement(tag) as unknown as LovelaceBadgeElement;
     el.setConfig(item.config as unknown as BadgeConfig);
-    // Stamp the editing flag at birth so the element is never created into the
-    // wrong state. The loop in _syncEditingAndDrag keeps it correct on
-    // editing transitions that do not rebuild the children.
-    (el as HTMLElement & { editing?: boolean }).editing = this.editing;
+    // Flagged at birth so the element is never created into the wrong state.
+    // _flagElements keeps it right through the changes that rebuild nothing.
+    this._flagElement(el);
     return el;
   }
 
@@ -1155,7 +1166,7 @@ export class PictureStudioCard extends LitElement {
       wrapper.style.left = style.left;
       wrapper.style.transform = style.transform;
 
-      // The box, for the one kind that has one. It goes here rather than on the
+      // The box, for the kinds that have one. It goes here rather than on the
       // element because `.item` is `width: max-content`, and a percentage width
       // on a child of a max-content box is cyclic — CSS resolves it as `auto`, so
       // an element sizing itself in % simply would not. The wrapper is ours.
@@ -1163,8 +1174,8 @@ export class PictureStudioCard extends LitElement {
       // Inline style rather than a class: the size is a number from the config,
       // not one of a fixed set of classes, so it cannot be expressed as a
       // selector anyway.
-      if (item.type === "element" && item.config.type === "image") {
-        const box = imageBoxStyle(effectiveBox(item.config));
+      if (item.type === "element" && isBoxed(item.config)) {
+        const box = boxStyleOf(item.config);
         wrapper.style.width = box.width;
         wrapper.style.height = box.height;
         wrapper.style.maxHeight = box.maxHeight;
@@ -1173,7 +1184,7 @@ export class PictureStudioCard extends LitElement {
   }
 
   /**
-   * The one place a ToolTarget is built. Everything that can move an item's box
+   * The one place a HandleTarget is built. Everything that can move an item's box
    * comes through here: the two gestures, the commit, the selection, and the
    * relayout nobody announces.
    */
@@ -1187,7 +1198,19 @@ export class PictureStudioCard extends LitElement {
       if (wrapper) this._relayout.observe(wrapper);
       this._watched = wrapper;
     }
-    this._resize.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
+    const item = sel !== undefined ? this._config?.items[sel] : undefined;
+    const geometry = geometryOf(item);
+    this._resize.render(
+      wrapper && geometry && item?.type === "element" && isBoxed(item.config)
+        ? {
+            index: sel as number,
+            element: wrapper,
+            geometry,
+            anchor: item.anchor ?? "auto",
+            ratioMode: ratioModeOf(item.config),
+          }
+        : undefined,
+    );
   }
 
   /**
@@ -1195,9 +1218,8 @@ export class PictureStudioCard extends LitElement {
    * when there is no marker to point.
    *
    * Split out because the drag calls it on every pointermove. A marker left on
-   * the side the item is travelling towards overhangs the card, and `ha-card`
-   * scrolls vertically — so a stale corner does not merely look wrong, it
-   * raises a scrollbar under the pointer in the middle of a gesture.
+   * the side the item is travelling towards overhangs the card, which cuts it
+   * off: a stale corner loses half the mark in the middle of a gesture.
    */
   private _applyMarkerCorner(wrapper: HTMLElement, position: Position | undefined): void {
     const corner = position ? markerCorner(position) : undefined;
@@ -1255,8 +1277,9 @@ export class PictureStudioCard extends LitElement {
    *
    * The same shape as `reanchor`, with the other variable moving: there the
    * anchor changes and the size holds; here the size changes and the anchor
-   * holds. Both go through `toPx` / `toPercent`, the pair that converts between
-   * a stored coordinate and the pixel offset of the item's leading edge — and
+   * holds. Both go through `toPx` / `holdingPercent`, the pair that converts
+   * between a stored coordinate and the pixel offset of the item's leading edge
+   * without letting it cross to the next pixel — and
    * which already resolves `auto`, where the coordinate IS the translate
    * fraction, so no edge stays put on its own and the item drifts on any size
    * change.
@@ -1277,7 +1300,7 @@ export class PictureStudioCard extends LitElement {
    * laid out — exactly as `reanchor` and `measureImageHeight` answer, and the
    * caller then commits the box alone.
    */
-  refit(index: number, box: ImageBox): Position | undefined {
+  refit(index: number, box: ElementBox): Position | undefined {
     const item = this._config?.items[index];
     const wrapper = this._wrappers[index];
     const layer = this._layer;
@@ -1291,7 +1314,7 @@ export class PictureStudioCard extends LitElement {
     const leftPx = toPx(item.position.left, container.width, before.width, axisOffset(anchor, "x"));
     const topPx = toPx(item.position.top, container.height, before.height, axisOffset(anchor, "y"));
 
-    const style = imageBoxStyle(box);
+    const style = elementBoxStyle(box);
     const saved = {
       width: wrapper.style.width,
       height: wrapper.style.height,
@@ -1307,17 +1330,17 @@ export class PictureStudioCard extends LitElement {
     if (after.width === 0 || after.height === 0) return undefined;
 
     // Only the axis whose size actually moved is rewritten. The round trip
-    // through toPx/toPercent rounds to two decimals, so recomputing an axis
+    // through toPx/holdingPercent rounds to two decimals, so recomputing an axis
     // that did not change would nudge a coordinate the user chose, for nothing.
     return {
       left:
         after.width === before.width
           ? item.position.left
-          : toPercent(leftPx, container.width, after.width, axisOffset(anchor, "x")),
+          : holdingPercent(leftPx, container.width, after.width, axisOffset(anchor, "x")),
       top:
         after.height === before.height
           ? item.position.top
-          : toPercent(topPx, container.height, after.height, axisOffset(anchor, "y")),
+          : holdingPercent(topPx, container.height, after.height, axisOffset(anchor, "y")),
     };
   }
 
@@ -1365,20 +1388,20 @@ export class PictureStudioCard extends LitElement {
                     // The key is never constructed, rather than constructed and
                     // deleted: its presence IS the mode, and `"height" in config`
                     // is what every reader asks. The width can be read straight
-                    // off the config because `normalizeImageBox` already ran on
+                    // off the config because `normalizeElementBox` already ran on
                     // it at load — config.ts spreads it into every image element.
-                    const box: ImageBox = { width: item.config.width };
+                    const box: ElementBox = { width: item.config.width };
                     // Dropping the height changes it, so the item would move
                     // under any anchor whose vertical offset is not zero — and
                     // under `auto` it moves whatever the coordinate is. `refit`
                     // holds the top-left, and box and position travel in one
-                    // write for the reason `patchBox` states: two commits would
-                    // render the new box against the old coordinates for a frame.
-                    activeEditor()?.patchBox(
-                      ev.detail.index,
-                      box,
-                      this.refit(ev.detail.index, box),
-                    );
+                    // write for the reason `patchGeometry` states: two commits
+                    // would render the new box against the old coordinates for a
+                    // frame.
+                    activeEditor()?.patchGeometry(ev.detail.index, {
+                      ...box,
+                      position: this.refit(ev.detail.index, box) ?? item.position,
+                    });
                   }}
                 ></picture-studio-toolbar>
               `
@@ -1404,15 +1427,19 @@ export class PictureStudioCard extends LitElement {
     :host {
       display: block;
       height: 100%;
-      /* The selection ring's geometry, and the one place it is written. An
-         outline is painted OUTSIDE the border box, so the line the eye follows
-         runs offset + width / 2 away from it — a handle centred on the box
-         sits that much INSIDE the ring, which is what it did: 2 px on a 10 px
-         handle, measured in Chromium. The handles subtract this rather than
-         repeat the numbers, so changing the ring moves all eight with it. */
+      /* The two marks of a selection, and the one place their measures are
+         written. They are separate because they answer different needs. The ring
+         is the outline of an item without handles: a line flush against a badge
+         reads as part of it, so it stands off. The frame carries the handles of
+         an item being resized, so it has to sit on the edge it moves: at no
+         offset, the inner side of its line is that edge. */
       --psc-ring-width: 2px;
       --psc-ring-offset: 1px;
-      --psc-ring-centre: calc(var(--psc-ring-offset) + var(--psc-ring-width) / 2);
+      --psc-frame-width: 1px;
+      --psc-frame-offset: 0px;
+      /* How far the middle of the frame's line runs outside the item. The frame
+         and all eight handles are placed from it. */
+      --psc-frame-centre: calc(var(--psc-frame-offset) + var(--psc-frame-width) / 2);
       /* mdi:eye, inlined once as a mask source. Named here rather than at the
          call site so the glyph is one edit away from being another one. The
          open eye, not the crossed-out one: the mark says the item has
@@ -1425,17 +1452,16 @@ export class PictureStudioCard extends LitElement {
       overflow-y: auto;
     }
     /* The toolbar docks between the card heading and the picture. It is a
-       sibling of .root, not a child: .root is the size container every
-       element's cqw resolves against, and a child would change what a
+       sibling of .root, not a child: .items fills .root and is what every
+       position and every cqw is a percentage of, so a child would change what a
        percentage means. */
     picture-studio-toolbar {
       display: block;
     }
     /* .root holds only the background element in normal flow, so the drag
        surface matches the image's aspect ratio exactly.
-       It is also the size container: an element's clamp is written in cqw, i.e.
-       a percentage of THIS box. Without this declaration cqw silently falls back
-       to the viewport, which is the very bug the element exists to fix. */
+       It is a size container for the background alone. The items resolve their
+       cqw against .items, which has the same width. */
     .root {
       position: relative;
       container-type: inline-size;
@@ -1461,10 +1487,21 @@ export class PictureStudioCard extends LitElement {
        picture and stops answering the pointer.
        contain: paint would also make a stacking context and must NOT be used
        for it: it clips as well, and the conditional markers deliberately
-       overhang their item. */
+       overhang their item.
+       container-type: size is load-bearing too. An item's position is written in
+       cqw and cqh, and an element's clamp in cqw: percentages of THIS box.
+       Without it both silently fall back to the viewport. Containment costs
+       nothing here, since the inset already gives the box its size.
+       contain: layout keeps what an item paints past this box out of ha-card's
+       scroll height. Rounding to whole pixels can draw an item half a pixel
+       below the picture, and ha-card scrolls vertically: that was enough for a
+       scrollbar, which narrows the picture. It does not clip: the overhang is
+       still painted, and cut only where ha-card ends. */
     .items {
       position: absolute;
       inset: 0;
+      container-type: size;
+      contain: layout;
       pointer-events: none;
       isolation: isolate;
     }
@@ -1490,10 +1527,10 @@ export class PictureStudioCard extends LitElement {
       display: none;
     }
     /* max-content, not shrink-to-fit: an absolutely positioned box with a left
-       and no right is sized against the space remaining to its right, which is
-       zero at left:100% — the badge would collapse to its minimum width and
-       wrap its text. The transform runs after layout, so it cannot give the
-       space back. Sizing to the content also keeps the width constant while
+       and no right is sized against the space remaining to its right. During a
+       drag, and in a browser that cannot round a position, that is close to zero
+       near the right edge — the badge would collapse to its minimum width and
+       wrap its text. Sizing to the content also keeps the width constant while
        dragging, which the drag clamp relies on: it measures the badge once at
        pointerdown and bounds the gesture to [0, W - w]. */
     .item {
@@ -1557,6 +1594,13 @@ export class PictureStudioCard extends LitElement {
     .item:has(> [clickable]) {
       cursor: pointer;
     }
+    /* A hotspot draws nothing, so the flash a mobile browser paints on a tap
+       would be all it ever showed. Set here and inherited by the element: Chrome
+       takes the colour from the outermost box showing a pointer, which is this
+       wrapper. */
+    .item:has(> picture-studio-hotspot) {
+      -webkit-tap-highlight-color: transparent;
+    }
     /* A soft glow rather than a crisp spread ring, so pointing reads as ambient
        and cannot be mistaken for the selection. Full alpha: at half of it the
        glow was lost on a pale floor plan. box-shadow and not drop-shadow, which
@@ -1570,8 +1614,8 @@ export class PictureStudioCard extends LitElement {
     /* The outline speaks for the item only while the resize tool draws nothing.
        When it mounts anything into .handles it owns the frame instead, and this
        rule falls silent — which is the whole of spec decision 4. It is the common
-       case, not a fallback: resizing applies to an image element and to nothing
-       else, so a badge, an icon and a label all come through here.
+       case, not a fallback: only an image and a hotspot resize, so a badge, an
+       icon and a label all come through here.
        The form on the left names the selected item, so the ring belongs to it and
        to nothing else. .dragging used to carry the ring as well, to bridge the
        frames between a release and the selection arriving through a re-render —
@@ -1584,6 +1628,12 @@ export class PictureStudioCard extends LitElement {
     .root:is(:has(.handles:empty), :has(.item.dragging:not(.selected))) .item.selected {
       outline: var(--psc-ring-width) solid var(--primary-color);
       outline-offset: var(--psc-ring-offset);
+    }
+    /* A selected hotspot has the frame on its edge, and its own dashes under it
+       would read as a second line. Inherited, so the element never learns about
+       the selection. */
+    .editing .item.selected {
+      --psc-zone-line: transparent;
     }
     /* While an item that is NOT the selection is dragged, the chrome would be
        pointing at an item nobody is touching. Hidden rather than emptied: the tool
@@ -1686,15 +1736,18 @@ export class PictureStudioCard extends LitElement {
     .editing .item > * {
       pointer-events: none;
     }
-    /* Everything the tool mounts is placed from the four numbers it writes on
-       the layer, so the stylesheet keeps every distance the chrome is made of
-       and TypeScript holds none of them. An overridden --psc-handle-size or
-       ring width still moves every handle and the frame together. */
+    /* Everything the tool mounts is placed from the numbers it writes on the
+       layer — the item's box and its middle, on whole pixels — so the stylesheet
+       keeps every distance the chrome is made of and TypeScript holds none of
+       them. An overridden --psc-handle-size or frame width still moves every
+       handle and the frame together.
+       11px and not 10: a handle is centred on a line one pixel wide, and only an
+       odd size can be without landing on half pixels. */
     .handles .handle {
       position: absolute;
-      --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
-      width: var(--psc-handle-size, 10px);
-      height: var(--psc-handle-size, 10px);
+      --psc-handle-outset: calc(var(--psc-handle-size, 11px) / -2 - var(--psc-frame-centre));
+      width: var(--psc-handle-size, 11px);
+      height: var(--psc-handle-size, 11px);
       box-sizing: border-box;
       background: var(--card-background-color, #fff);
       border: 2px solid var(--primary-color);
@@ -1710,11 +1763,11 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-top-right,
     .handles .handle-right,
     .handles .handle-bottom-right {
-      /* The right edge uses ring-centre with a positive sign: the handle must
+      /* The right edge uses frame-centre with a positive sign: the handle must
          stick out to the right just as the left-edge handle sticks out to the
-         left. --psc-handle-outset subtracts ring-centre, which is right for the
+         left. --psc-handle-outset subtracts frame-centre, which is right for the
          start edges but wrong here — so the formula is stated explicitly. */
-      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 11px) / 2);
     }
     .handles .handle-top-left,
     .handles .handle-top,
@@ -1725,7 +1778,7 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-bottom,
     .handles .handle-bottom-right {
       /* Same reasoning as the right-edge rule above, for the bottom edge. */
-      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 11px) / 2);
     }
     /* A side handle is the same square as a corner — decided over a longer pill
        shape, so that eight handles read as one family. It sits on the frame
@@ -1733,12 +1786,12 @@ export class PictureStudioCard extends LitElement {
        along the other. */
     .handles .handle-top,
     .handles .handle-bottom {
-      left: calc((var(--item-x) + var(--item-w) / 2) * 1px - var(--psc-handle-size, 10px) / 2);
+      left: calc(var(--item-cx) * 1px - var(--psc-handle-size, 11px) / 2);
       cursor: ns-resize;
     }
     .handles .handle-left,
     .handles .handle-right {
-      top: calc((var(--item-y) + var(--item-h) / 2) * 1px - var(--psc-handle-size, 10px) / 2);
+      top: calc(var(--item-cy) * 1px - var(--psc-handle-size, 11px) / 2);
       cursor: ew-resize;
     }
     .handles .handle-top-left,
@@ -1749,24 +1802,29 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-bottom-left {
       cursor: nesw-resize;
     }
-    /* The frame stands where the outline stood: an SVG stroke straddles its
-       path, so a box grown by --psc-ring-centre on each side puts the line's
-       centre exactly on the outline's old centre line. overflow: visible is
-       what lets the outer half of the stroke paint; SVG clips to its viewport
-       otherwise. */
+    /* An SVG stroke straddles its path, so a path grown by --psc-frame-centre on
+       each side puts the middle of the line that far out. It is the path that is
+       grown and not the SVG: a browser moves an SVG standing on half a pixel to a
+       whole one, and the line with it, off two edges and onto the other two.
+       overflow: visible is what lets the line paint, since all of it is outside
+       the box. */
     .handles .frame {
       position: absolute;
       overflow: visible;
       pointer-events: none;
-      left: calc(var(--item-x) * 1px - var(--psc-ring-centre));
-      top: calc(var(--item-y) * 1px - var(--psc-ring-centre));
-      width: calc(var(--item-w) * 1px + 2 * var(--psc-ring-centre));
-      height: calc(var(--item-h) * 1px + 2 * var(--psc-ring-centre));
+      left: calc(var(--item-x) * 1px);
+      top: calc(var(--item-y) * 1px);
+      width: calc(var(--item-w) * 1px);
+      height: calc(var(--item-h) * 1px);
     }
     .handles .frame rect {
+      x: calc(-1 * var(--psc-frame-centre));
+      y: calc(-1 * var(--psc-frame-centre));
+      width: calc(100% + 2 * var(--psc-frame-centre));
+      height: calc(100% + 2 * var(--psc-frame-centre));
       fill: none;
       stroke: var(--primary-color);
-      stroke-width: var(--psc-ring-width);
+      stroke-width: var(--psc-frame-width);
     }
   `;
 }

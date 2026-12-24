@@ -2,47 +2,83 @@ import { describe, expect, test } from "@rstest/core";
 import {
   DEFAULT_IMAGE_WIDTH,
   effectiveBox,
-  imageBoxStyle,
+  elementBoxStyle,
   mustHoldTopLeft,
-  normalizeImageBox,
+  normalizeElementBox,
   ratioIsForced,
-} from "../../image-box";
+} from "../../element-box";
 
-describe("normalizeImageBox", () => {
+const DEFAULTS = { width: DEFAULT_IMAGE_WIDTH };
+
+describe("normalizeElementBox", () => {
   test("a bare config takes the default width and keeps its ratio", () => {
-    expect(normalizeImageBox({})).toEqual({ width: DEFAULT_IMAGE_WIDTH });
+    expect(normalizeElementBox({}, DEFAULTS)).toEqual({ width: DEFAULT_IMAGE_WIDTH });
   });
 
   test("reads a number and a percent string alike", () => {
-    expect(normalizeImageBox({ width: 40 })).toEqual({ width: 40 });
-    expect(normalizeImageBox({ width: "40%" })).toEqual({ width: 40 });
+    expect(normalizeElementBox({ width: 40 }, DEFAULTS)).toEqual({ width: 40 });
+    expect(normalizeElementBox({ width: "40%" }, DEFAULTS)).toEqual({ width: 40 });
   });
 
   test("an absent height IS the keep-ratio mode, and stays absent", () => {
-    expect(normalizeImageBox({ width: 40 })).not.toHaveProperty("height");
-    expect(normalizeImageBox({ width: 40, height: null })).not.toHaveProperty("height");
+    expect(normalizeElementBox({ width: 40 }, DEFAULTS)).not.toHaveProperty("height");
+    expect(normalizeElementBox({ width: 40, height: null }, DEFAULTS)).not.toHaveProperty("height");
   });
 
   test("a height is kept when it parses", () => {
-    expect(normalizeImageBox({ width: 40, height: 25 })).toEqual({ width: 40, height: 25 });
+    expect(normalizeElementBox({ width: 40, height: 25 }, DEFAULTS)).toEqual({
+      width: 40,
+      height: 25,
+    });
   });
 
   test("zero, negative and unreadable are not values — width falls back, height vanishes", () => {
-    expect(normalizeImageBox({ width: 0 })).toEqual({ width: DEFAULT_IMAGE_WIDTH });
-    expect(normalizeImageBox({ width: -5 })).toEqual({ width: DEFAULT_IMAGE_WIDTH });
-    expect(normalizeImageBox({ width: "nonsense" })).toEqual({ width: DEFAULT_IMAGE_WIDTH });
-    expect(normalizeImageBox({ width: 40, height: 0 })).toEqual({ width: 40 });
-    expect(normalizeImageBox({ width: 40, height: -1 })).toEqual({ width: 40 });
+    expect(normalizeElementBox({ width: 0 }, DEFAULTS)).toEqual({ width: DEFAULT_IMAGE_WIDTH });
+    expect(normalizeElementBox({ width: -5 }, DEFAULTS)).toEqual({ width: DEFAULT_IMAGE_WIDTH });
+    expect(normalizeElementBox({ width: "nonsense" }, DEFAULTS)).toEqual({
+      width: DEFAULT_IMAGE_WIDTH,
+    });
+    expect(normalizeElementBox({ width: 40, height: 0 }, DEFAULTS)).toEqual({ width: 40 });
+    expect(normalizeElementBox({ width: 40, height: -1 }, DEFAULTS)).toEqual({ width: 40 });
   });
 
   test("above 100 is let through — the same rule positions follow", () => {
-    expect(normalizeImageBox({ width: 250, height: 300 })).toEqual({ width: 250, height: 300 });
+    expect(normalizeElementBox({ width: 250, height: 300 }, DEFAULTS)).toEqual({
+      width: 250,
+      height: 300,
+    });
   });
 });
 
-describe("imageBoxStyle", () => {
+describe("normalizeElementBox, for a kind whose default box has a height", () => {
+  const defaults = { width: 12, height: 8 };
+
+  test("falls back to each default when the config holds nothing drawable", () => {
+    expect(normalizeElementBox({}, defaults)).toEqual(defaults);
+    expect(normalizeElementBox({ width: 40, height: 0 }, defaults)).toEqual({
+      width: 40,
+      height: 8,
+    });
+  });
+});
+
+describe("elementBoxStyle", () => {
+  test("rounds both sizes to whole pixels where the browser can", () => {
+    expect(elementBoxStyle({ width: 40, height: 25 }, true)).toEqual({
+      width: "round(40%, 1px)",
+      height: "round(25%, 1px)",
+      maxHeight: "",
+    });
+    // No height to round: it comes from the picture.
+    expect(elementBoxStyle({ width: 40 }, true)).toEqual({
+      width: "round(40%, 1px)",
+      height: "",
+      maxHeight: "100%",
+    });
+  });
+
   test("keep-ratio leaves the height to the browser and bounds it", () => {
-    expect(imageBoxStyle({ width: 40 })).toEqual({
+    expect(elementBoxStyle({ width: 40 }, false)).toEqual({
       width: "40%",
       height: "",
       maxHeight: "100%",
@@ -50,7 +86,7 @@ describe("imageBoxStyle", () => {
   });
 
   test("an explicit height is written, and the clamp is released", () => {
-    expect(imageBoxStyle({ width: 40, height: 25 })).toEqual({
+    expect(elementBoxStyle({ width: 40, height: 25 }, false)).toEqual({
       width: "40%",
       height: "25%",
       maxHeight: "",

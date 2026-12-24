@@ -1,4 +1,4 @@
-import { type AxisBounds, OPEN_BOUNDS } from "./position";
+import { type AxisBounds, drawnPx, OPEN_BOUNDS } from "./position";
 
 /**
  * The arithmetic of a corner resize, with no DOM in it.
@@ -183,6 +183,13 @@ export const lockedScale = (
  *
  * Not `toPercent`, which converts a *coordinate* and takes the anchor into
  * account. A size has no anchor.
+ *
+ * A box drawn over the whole surface is the whole surface, even when that one ends
+ * on a fraction of a pixel.
  */
 export const percentOfContainer = (px: number, container: number): number =>
-  container === 0 ? 0 : Math.round((10000 * px) / container) / 100;
+  container === 0
+    ? 0
+    : px === drawnPx(container)
+      ? 100
+      : Math.round((10000 * px) / container) / 100;

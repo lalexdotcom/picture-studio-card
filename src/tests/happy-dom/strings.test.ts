@@ -139,3 +139,12 @@ describe("the unknown-item catalog", () => {
     );
   });
 });
+
+describe("the hotspot's warning", () => {
+  it("says it in both languages", () => {
+    expect(localizeOwn(undefined, "hotspot_no_interaction")).toBe("No valid interaction");
+    expect(localizeOwn(hass({ language: "fr" }), "hotspot_no_interaction")).toBe(
+      "Aucune interaction valide",
+    );
+  });
+});

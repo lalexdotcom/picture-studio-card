@@ -211,9 +211,11 @@ describe("the two regimes", () => {
 
     await drag(card, wrapper, [MIDDLE, { x: 120, y: 90 }]);
 
-    expect(wrapper.style.left.endsWith("%")).toBe(true);
-    expect(wrapper.style.top.endsWith("%")).toBe(true);
-    expect(wrapper.style.transform).toContain("translate");
+    // Percentages of the surface, which a transform spells in container units.
+    expect(wrapper.style.transform).toMatch(
+      /^translate\(round\(.*%.*cqw, 1px\), round\(.*%.*cqh, 1px\)\)$/,
+    );
+    expect([wrapper.style.left, wrapper.style.top]).toEqual(["0px", "0px"]);
   });
 
   it("restores the derived style even when the gesture committed nothing", async () => {

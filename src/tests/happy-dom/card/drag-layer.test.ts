@@ -112,7 +112,7 @@ const boxed = (el: HTMLElement, left: number, top: number, width: number, height
     }) as DOMRect;
 };
 
-const setup = (opts: { isHandle?: boolean } = {}) => {
+const setup = (opts: { isHandle?: boolean; surfaceHeight?: number; stored?: Position } = {}) => {
   const root = document.createElement("div");
   const surface = document.createElement("div");
   const item = document.createElement("div");
@@ -136,7 +136,7 @@ const setup = (opts: { isHandle?: boolean } = {}) => {
     remove(type, listener, opts as EventListenerOptions);
   }) as typeof root.removeEventListener;
 
-  boxed(surface, 0, 0, 200, 100);
+  boxed(surface, 0, 0, 200, opts.surfaceHeight ?? 100);
   boxed(item, 20, 10, 20, 20);
 
   const commits: { index: number; position: Position }[] = [];
@@ -147,6 +147,7 @@ const setup = (opts: { isHandle?: boolean } = {}) => {
     getIndexedWrapper: (target) => (target === item ? { element: item, index: 0 } : undefined),
     getSurface: () => surface,
     getAnchor: () => "top-left",
+    getPosition: () => opts.stored,
     onCommit: (index, position) => commits.push({ index, position }),
     onSelect: (index) => selections.push(index),
     now: () => clock,
@@ -432,6 +433,43 @@ describe("a press on the picture", () => {
     send("pointerup", 5, 5, surface);
 
     expect(selections).toEqual([undefined]);
+  });
+});
+
+describe("whole pixels", () => {
+  it("draws whole pixels under a pointer that is between two", () => {
+    const { item, send } = setup();
+    send("pointerdown", 25, 15);
+    send("pointermove", 65.4, 45.7);
+
+    expect([item.style.left, item.style.top]).toEqual(["60px", "41px"]);
+  });
+
+  it("stops on the pixel the edge is drawn on, and stores the edge", () => {
+    // An item of 20: the free span ends on a fraction, drawn at the nearest pixel.
+    for (const [surfaceHeight, top] of [
+      [100.6, "81px"],
+      [100.4, "80px"],
+    ] as const) {
+      const { commits, item, send } = setup({ surfaceHeight });
+      send("pointerdown", 25, 15);
+      send("pointermove", 25, 500);
+      expect(item.style.top).toBe(top);
+
+      send("pointerup", 25, 500);
+      const flush = (100 * (surfaceHeight - 20)) / surfaceHeight;
+      expect(commits[0]?.position.top).toBe(Math.round(flush * 100) / 100);
+    }
+  });
+
+  it("keeps the stored number of an axis the gesture did not move", () => {
+    // Drawn at 10px of 100, stored as the 10.4 that rounds to it.
+    const { commits, send } = setup({ stored: { left: 9.9, top: 10.4 } });
+    send("pointerdown", 25, 15);
+    send("pointermove", 65, 15.3);
+    send("pointerup", 65, 15.3);
+
+    expect(commits).toEqual([{ index: 0, position: { left: 30, top: 10.4 } }]);
   });
 });
 

@@ -1,9 +1,9 @@
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { type ImageElementConfig, imagePath } from "../config";
+import { effectiveBox, ratioIsForced } from "../element-box";
 import { IMAGE_KIND, withDefaultActions } from "../element-kinds";
 import { hassRenderChanged } from "../has-changed";
-import { effectiveBox, ratioIsForced } from "../image-box";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import type { HomeAssistant } from "../types";
 import { bindActions, isClickable, relayActions } from "./item-actions";
@@ -189,7 +189,7 @@ export class PictureStudioImage extends LitElement {
    *
    * During a resize no `setConfig` fires, so an element whose box has just
    * gained a pixel height would still render `contain` and sit letterboxed
-   * inside the selection ring until the release flipped it to `fill`. The card
+   * inside the frame until the release flipped it to `fill`. The card
    * pushes this for the length of the gesture and drops it at the commit, which
    * restores the derived value. `undefined` means "read the config", which is
    * every moment outside a gesture.
@@ -217,7 +217,7 @@ export class PictureStudioImage extends LitElement {
   constructor() {
     super();
     this.editing = false;
-    // The same relay the other two kinds use: an `action` event is re-dispatched
+    // The same relay the other kinds use: an `action` event is re-dispatched
     // upward as `hass-action` with the config attached, and Home Assistant
     // decides what it means.
     relayActions(this, () => this._config);
@@ -341,7 +341,7 @@ export class PictureStudioImage extends LitElement {
     const config = this._config;
     if (!config) return;
     if (changed.has("_config")) {
-      // The same rule as the other two kinds, on the config the kind's defaults
+      // The same rule as the other kinds, on the config the kind's defaults
       // have already been merged into: an image defaults to `none`, so a picture
       // nobody gave an action offers no cursor.
       this.toggleAttribute("clickable", isClickable(config));

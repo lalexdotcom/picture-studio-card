@@ -9,6 +9,7 @@ import {
 import { type Anchor, DEFAULT_ANCHOR, DEFAULT_POSITION, type Position } from "../position";
 import { localizeOwn, type StringKey } from "../strings";
 import type { BadgeConfig, HomeAssistant, VisibilityCondition } from "../types";
+import { hasNoValidInteraction } from "../valid-interaction";
 import { badgeIsBroken } from "./badge-existence";
 import { elementLabel } from "./element-catalog";
 
@@ -48,7 +49,7 @@ export const replaceConfig = (
         if (item.type === "unknown") return item;
         // The coordinates travel with the config, in one write, when the caller
         // could work out where the item has to sit to stay put — the same
-        // arrangement `setAnchor` makes, and for the same reason `patchBox`
+        // arrangement `setAnchor` makes, and for the same reason `patchGeometry`
         // states: two commits would render the new box against the old
         // coordinates for a frame.
         return { ...item, ...(position ? { position } : {}), config } as PictureItem;
@@ -271,7 +272,11 @@ export const rowLabel = (item: PictureItem, hass?: HomeAssistant, badgeName?: st
   if (item.type === "element") {
     // `name` is deliberately not read: in composed mode it holds sentinels like
     // ___device_name___, which belong in a tooltip, not in a list row.
-    return { primary: entityId ?? item.config.type };
+    const { type } = item.config;
+    // A hotspot shows nothing and its type is our own word, so its row says the
+    // name the menu offered it under.
+    const kind = type === "hotspot" ? elementLabel(hass?.localize ?? (() => ""), type, hass) : type;
+    return { primary: entityId ?? kind };
   }
 
   const config = item.config as { entity?: string; type?: string };
@@ -298,6 +303,13 @@ export const elementShowsNothing = (config: ElementConfig): boolean =>
 export const showsNothing = (item: PictureItem): boolean =>
   item.type === "element" && elementShowsNothing(item.config);
 
+/**
+ * A hotspot none of whose gestures has a valid interaction. Asked of no other
+ * kind: the rest draw something, and are not there for their gestures alone.
+ */
+export const lacksValidInteraction = (item: PictureItem): boolean =>
+  item.type === "element" && item.config.type === "hotspot" && hasNoValidInteraction(item.config);
+
 /** An item whose `visibility` key is present but not a list — renders, but
     always shows, because the card cannot parse the conditions. Orange, not
     red: unlike an unreadable item it is still drawn and editable. Aligns
@@ -322,7 +334,9 @@ export const itemsSeverity = (items: readonly PictureItem[]): "error" | "warning
       const type = String((item.config as Record<string, unknown>).type ?? "");
       if (type && badgeIsBroken(type)) return "error";
     }
-    if (hasUnreadableVisibility(item) || showsNothing(item)) warning = true;
+    if (hasUnreadableVisibility(item) || showsNothing(item) || lacksValidInteraction(item)) {
+      warning = true;
+    }
   }
   return warning ? "warning" : undefined;
 };

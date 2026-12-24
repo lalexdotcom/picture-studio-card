@@ -1,14 +1,15 @@
 import { describe, expect, it } from "@rstest/core";
 import { elementCatalog, elementLabel, stubElementConfig } from "../../../editor/element-catalog";
+import { DEFAULT_IMAGE_WIDTH } from "../../../element-box";
 import { DEFAULT_ICON_SIZE, DEFAULT_LABEL_SIZE } from "../../../element-size";
-import { DEFAULT_IMAGE_WIDTH } from "../../../image-box";
 
 describe("elementCatalog", () => {
-  it("offers all three kinds, icon first", () => {
+  it("offers every kind, icon first", () => {
     expect(elementCatalog()).toEqual([
       { type: "state-icon" },
       { type: "state-label" },
       { type: "image" },
+      { type: "hotspot" },
     ]);
   });
 });
@@ -24,6 +25,17 @@ describe("elementLabel", () => {
 
   it("falls back to the raw type when the catalogue is silent", () => {
     expect(elementLabel(((): string => "") as never, "state-icon")).toBe("state-icon");
+  });
+
+  it("names the hotspot itself, in the user's language", () => {
+    const silent = ((): string => "") as never;
+    expect(elementLabel(silent, "hotspot", { language: "fr" } as never)).toBe("Zone cliquable");
+    expect(elementLabel(silent, "hotspot", { language: "en" } as never)).toBe("Clickable area");
+  });
+
+  it("lets Home Assistant's own label win, should it ever have one for the hotspot", () => {
+    const localize = ((): string => "Zone active") as never;
+    expect(elementLabel(localize, "hotspot", { language: "fr" } as never)).toBe("Zone active");
   });
 });
 

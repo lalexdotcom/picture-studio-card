@@ -1,10 +1,12 @@
+import { expect } from "@rstest/core";
 import { notifyEditors, registerEditor } from "../../broker";
+import { PictureStudioHotspot } from "../../card/hotspot-element";
 import { PictureStudioImage } from "../../card/image-element";
 import { PictureStudioCard } from "../../card/picture-studio-card";
 import { PictureStudioStateIcon } from "../../card/state-icon-element";
 import { PictureStudioStateLabel } from "../../card/state-label-element";
-import { CARD_TAG, ICON_TAG, IMAGE_TAG, LABEL_TAG } from "../../config";
-import type { ImageBox } from "../../image-box";
+import { CARD_TAG, HOTSPOT_TAG, ICON_TAG, IMAGE_TAG, LABEL_TAG } from "../../config";
+import type { BoxGeometry } from "../../element-geometry";
 import type { Anchor, Position } from "../../position";
 
 /**
@@ -199,6 +201,7 @@ export const installHelpers = (): void => {
   define("ha-card", StubHaCard);
   define(CARD_TAG, PictureStudioCard);
   define(IMAGE_TAG, PictureStudioImage);
+  define(HOTSPOT_TAG, PictureStudioHotspot);
   define(ICON_TAG, PictureStudioStateIcon);
   define(LABEL_TAG, PictureStudioStateLabel);
   (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => ({
@@ -290,6 +293,27 @@ export const centerInLayer = (card: PictureStudioCard, el: Element): { x: number
 };
 
 /**
+ * `--psc-frame-centre` at its default: how far the middle of the frame's line
+ * stands off the item. Half the line, so its inner side is the item's edge.
+ */
+const FRAME = 0.5;
+
+/**
+ * The frame against the ITEM, never against the handles: both are placed from
+ * the same four variables, so they agree with each other however stale they are.
+ */
+export const expectFrameOnItem = (card: PictureStudioCard): void => {
+  const frame = (
+    root(card).querySelector(".handles .frame rect") as SVGElement
+  ).getBoundingClientRect();
+  const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
+  expect(item.left - frame.left).toBeCloseTo(FRAME, 1);
+  expect(item.top - frame.top).toBeCloseTo(FRAME, 1);
+  expect(frame.right - item.right).toBeCloseTo(FRAME, 1);
+  expect(frame.bottom - item.bottom).toBeCloseTo(FRAME, 1);
+};
+
+/**
  * Pointer capture needs a real input device: `setPointerCapture` throws
  * NotFoundError for a pointerId no physical pointer owns, and rstest 0.11.9's
  * browser mode exposes no driver for trusted events (`@rstest/browser` exports
@@ -309,7 +333,7 @@ const neutralisePointerCapture = (): void => {
 /** What the drag sent to the editor, which is the card's only way out. */
 export interface EditorSpy {
   commits: { index: number; position: Position }[];
-  boxes: { index: number; box: ImageBox; position?: Position }[];
+  geometries: { index: number; geometry: BoxGeometry }[];
   selections: (number | undefined)[];
   anchors: { index: number; anchor: Anchor }[];
   release(): void;
@@ -323,7 +347,7 @@ export interface EditorSpy {
 export const enterEditing = async (card: PictureStudioCard): Promise<EditorSpy> => {
   const spy: EditorSpy = {
     commits: [],
-    boxes: [],
+    geometries: [],
     selections: [],
     anchors: [],
     release: () => undefined,
@@ -331,7 +355,7 @@ export const enterEditing = async (card: PictureStudioCard): Promise<EditorSpy> 
   let selected: number | undefined;
   const off = registerEditor({
     patchPosition: (index, position) => spy.commits.push({ index, position }),
-    patchBox: (index, box, position) => spy.boxes.push({ index, box, position }),
+    patchGeometry: (index, geometry) => spy.geometries.push({ index, geometry }),
     patchAnchor: (index, anchor) => spy.anchors.push({ index, anchor }),
     select: (index) => {
       selected = index;

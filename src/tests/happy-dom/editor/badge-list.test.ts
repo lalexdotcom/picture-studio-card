@@ -58,12 +58,21 @@ describe("addChoices", () => {
     ).toBe(true);
   });
 
+  it("offers the hotspot under its own name and glyph", () => {
+    expect(addChoices(localize, undefined, { language: "fr" } as never)).toContainEqual({
+      value: "element:hotspot",
+      label: "Éléments: Zone cliquable",
+      icon: "mdi:gesture-tap-box",
+    });
+  });
+
   it("offers the elements before the badges", () => {
     const values = addChoices(localize).map((c) => c.value);
     expect(values[0]).toBe("element:state-icon");
     expect(values[1]).toBe("element:state-label");
     expect(values[2]).toBe("element:image");
-    expect(values.slice(3).every((v) => v.startsWith("badge:"))).toBe(true);
+    expect(values[3]).toBe("element:hotspot");
+    expect(values.slice(4).every((v) => v.startsWith("badge:"))).toBe(true);
   });
 });
 
@@ -79,6 +88,11 @@ describe("kindLabel", () => {
   it("names an element kind", () => {
     const item = { type: "element", config: { type: "state-icon" } } as unknown as PictureItem;
     expect(kindLabel(item, localize, catalog)).toBe("Icône d'état");
+  });
+
+  it("names the hotspot in the user's language", () => {
+    const item = { type: "element", config: { type: "hotspot" } } as unknown as PictureItem;
+    expect(kindLabel(item, localize, catalog, { language: "fr" } as never)).toBe("Zone cliquable");
   });
 
   it("falls back to the raw type for a badge the catalogue does not know", () => {
@@ -267,6 +281,26 @@ describe("the add menu", () => {
     expect(el.shadowRoot?.querySelector("ha-dropdown.add")).not.toBeNull();
   });
 
+  it("names a hotspot in the user's language, on its menu entry and its row", async () => {
+    const el = await mount();
+    el.hass = { language: "fr", states: {}, localize: () => "" } as never;
+    el.items = [
+      { type: "element", config: { type: "hotspot", width: 25, height: 25 } },
+    ] as unknown as PictureItem[];
+    await el.updateComplete;
+
+    const entry = [...(el.shadowRoot?.querySelectorAll("ha-dropdown-item") ?? [])].find(
+      (item) => (item as unknown as { value: string }).value === "element:hotspot",
+    );
+    expect(entry?.textContent?.trim()).toBe("Elements: Zone cliquable");
+    expect(el.shadowRoot?.querySelector(".item .kind")?.getAttribute("title")).toBe(
+      "Zone cliquable",
+    );
+    expect(el.shadowRoot?.querySelector(".item .primary")?.textContent?.trim()).toBe(
+      "Zone cliquable",
+    );
+  });
+
   it("opens under its trigger and aligned on its right edge", async () => {
     const el = await mount();
     expect(el.shadowRoot?.querySelector("ha-dropdown.add")?.getAttribute("placement")).toBe(
@@ -441,6 +475,39 @@ describe("the row of an unreadable item", () => {
     const row = itemRows[0];
     expect(row?.querySelector(".conditional")).toBeNull();
     expect(row?.querySelector(".empty")).toBeNull();
+  });
+});
+
+describe("the row of a hotspot", () => {
+  if (!customElements.get(LIST_TAG)) customElements.define(LIST_TAG, PictureStudioBadgeList);
+
+  const markerFor = async (keys: Record<string, unknown>): Promise<Element | null> => {
+    const el = document.createElement(LIST_TAG) as PictureStudioBadgeList;
+    el.items = [
+      {
+        type: "element",
+        position: { top: 0, left: 0 },
+        anchor: "auto",
+        config: { type: "hotspot", width: 25, height: 25, ...keys },
+      },
+    ] as unknown as PictureItem[];
+    document.body.append(el);
+    await el.updateComplete;
+    return el.shadowRoot?.querySelector(".item .empty") ?? null;
+  };
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("wears the orange marker while no gesture has a valid interaction", async () => {
+    const marker = await markerFor({});
+    expect(marker?.getAttribute("icon")).toBe("mdi:alert-outline");
+    expect(marker?.getAttribute("title")).toBe("No valid interaction");
+  });
+
+  it("wears none once one gesture is valid", async () => {
+    expect(await markerFor({ entity: "light.a" })).toBeNull();
   });
 });
 

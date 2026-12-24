@@ -65,6 +65,14 @@ describe("the toolbar", () => {
     expect(await parts(imageItem)).toEqual(["anchor-group", "sep", "keep-ratio"]);
   });
 
+  it("anchors a hotspot and offers it no proportions to restore", async () => {
+    const el = await mount({ ...imageItem, config: { type: "hotspot", width: 25, height: 25 } }, 0);
+    expect(el.renderRoot.querySelector(".keep-ratio")).toBeNull();
+    const anchors = Array.from(el.renderRoot.querySelectorAll(".anchor-group button"));
+    expect(anchors).toHaveLength(2);
+    expect(anchors.some((b) => (b as HTMLButtonElement).disabled)).toBe(false);
+  });
+
   it("emits auto when the wand is pressed", async () => {
     const el = await mount({ ...imageItem, anchor: "center" }, 0);
     let seen: string | undefined;

@@ -38,6 +38,18 @@ A label puts text on the picture: the entity's state, its name, or both. A tempe
 
 You can set its [anchor](#anchor), its [size](#size), its [appearance](#appearance) and its [visibility](#visibility).
 
+### Images
+
+An image is a second picture on the first one: a file, a camera view or an `image` entity, at the size you give it. It is what you want when a part of the picture has to change with your home — a camera inset, a door that shows open or closed — or for an overlay of your own. A tap on it does nothing unless you give it something to do.
+
+You can set its [anchor](#anchor), its [size](#image-items) by dragging its handles, and its [visibility](#visibility).
+
+### Clickable areas
+
+A clickable area is a part of the picture that takes a tap and shows nothing of its own. It is what you want to tap the real things in a photo or a camera view — a door, a pool light — without an icon over them.
+
+You can set its [anchor](#anchor), its size by dragging its handles, and its [visibility](#visibility).
+
 ## Install
 
 ### Requirements
@@ -91,7 +103,7 @@ Updating means repeating steps 1 and 2, then hard-refreshing. Appending a query 
 2. **Add card**.
 3. Search for **Picture Studio**.
 4. Pick the background image.
-5. Add badges, icons or labels, then drag them onto the image in the preview.
+5. Add badges, icons, labels, images or clickable areas, then drag them onto the image in the preview.
 6. **Save**.
 
 ## Card configuration
@@ -315,6 +327,44 @@ proportions are not yours to set.
       left: 5%
 ```
 
+### Clickable areas
+
+A **Clickable area** (`type: hotspot` inside the element's `config`) is a part of
+the picture that takes a tap and shows nothing of its own: a door, a pool light or
+a waterfall in a camera view. On the dashboard it is invisible, and the pointer
+cursor is the only sign of it. In the card editor, and on a dashboard in edit
+mode, it shows as a dashed frame over a light tint, so you can find it and grab
+it.
+
+`width` and `height` are percentages of the card's background, and each is 25
+when absent. Drag the area's handles in the card editor to set them. Unlike an
+image, a **corner** changes the two freely; hold **Shift** to keep the
+proportions. The handles at the **middle of the edges** and the **Alt** key work
+as they do for an [image](#image-items).
+
+`entity` is optional: it is what `toggle` and `more-info` act on. As for an icon,
+a tap opens more-info unless you give it something else to do.
+
+```yaml
+  - type: element
+    config:
+      type: hotspot
+      entity: light.pool     # optional
+      width: 18              # % of the background width; absent = 25
+      height: 12             # % of the background height; absent = 25
+      tap_action: { action: toggle }
+    position:
+      top: 55%
+      left: 40%
+```
+
+The area turns orange in the editor, and on a dashboard in edit mode, when none of
+its interactions can work: no entity for more-info or toggle, no path to navigate
+to, no address to open, no action to perform, or everything set to nothing. The
+editor's item list marks it with a warning too. A new area has no entity, so it
+starts orange. The warning blocks nothing: an interaction you did set still
+reaches Home Assistant, which says what is missing.
+
 ### Positions, anchors and sizes
 
 An element's `size.mode` is `auto`, `adaptive` or `fixed` — the three choices
@@ -367,11 +417,11 @@ shape Home Assistant's own cards and badges use. An item stops reacting once
 `tap_action` is `{ action: none }` and neither hold nor double tap carries an
 action of its own.
 
-What an **absent** `tap_action` means depends on the item. An icon or a label
-follows Home Assistant and opens more-info. An **image** does nothing: a picture
-is often decoration, and a cursor promising something that never happens is
-worse than no cursor. Give it `tap_action: { action: more-info }` — or any other
-action — to make it react.
+What an **absent** `tap_action` means depends on the item. An icon, a label or a
+clickable area follows Home Assistant and opens more-info. An **image** does
+nothing: a picture is often decoration, and a cursor promising something that
+never happens is worse than no cursor. Give it
+`tap_action: { action: more-info }` — or any other action — to make it react.
 
 Nothing reacts while you are editing the card — the whole picture belongs to
 placing items there.

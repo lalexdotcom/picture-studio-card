@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
-import type { ResizeToolOptions } from "../../../card/tools/resize-tool";
+import type { HandleTarget, HandleToolOptions } from "../../../card/tools/handle-tool";
 import { createResizeTool } from "../../../card/tools/resize-tool";
+import type { BoxGeometry } from "../../../element-geometry";
+
+/** What the card hands the tool for one selected item, its ratio kept by default. */
+const target = (element: HTMLElement, index: number): HandleTarget<BoxGeometry> => ({
+  index,
+  element,
+  geometry: { position: { left: 10, top: 10 }, width: 20 },
+  anchor: "top-left",
+  ratioMode: "kept",
+});
 
 /** Creates the DOM scaffolding and base options, fresh for every test. */
 function makeBaseFixtures() {
@@ -30,12 +40,8 @@ function makeBaseFixtures() {
       toJSON: () => ({}),
     }) as DOMRect;
 
-  const options: ResizeToolOptions = {
+  const options: HandleToolOptions<BoxGeometry> = {
     getSurface: () => surface,
-    getAnchor: () => "top-left",
-    getPosition: () => ({ left: 10, top: 10 }),
-    getConfig: (index) => (index === 0 || index === 1 ? { width: 20 } : undefined),
-    getWrapper: (index) => (index === 0 ? wrapperA : index === 1 ? wrapperB : undefined),
     onCommit: () => {},
   };
 
@@ -47,7 +53,7 @@ describe("createResizeTool", () => {
   let wrapperA: HTMLElement;
   let wrapperB: HTMLElement;
   let layer: HTMLElement;
-  let options: ResizeToolOptions;
+  let options: HandleToolOptions<BoxGeometry>;
 
   beforeEach(() => {
     const f = makeBaseFixtures();
@@ -63,7 +69,7 @@ describe("createResizeTool", () => {
   it("mounts its nodes on the layer and nothing on the wrapper", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     expect(wrapperA.querySelectorAll(".handle")).toHaveLength(0);
     const grips = [...layer.querySelectorAll(".handle")].map(
       (n) => (n as HTMLElement).dataset.grip,
@@ -96,26 +102,43 @@ describe("createResizeTool", () => {
         y: 30,
         toJSON: () => ({}),
       }) as DOMRect;
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     expect(layer.style.getPropertyValue("--item-x")).toBe("40");
     expect(layer.style.getPropertyValue("--item-y")).toBe("30");
     expect(layer.style.getPropertyValue("--item-w")).toBe("80");
     expect(layer.style.getPropertyValue("--item-h")).toBe("40");
   });
 
+  it("rounds the item's edges, never its width on its own", () => {
+    const tool = createResizeTool(options);
+    tool.attach(root, layer);
+    const place = (left: number, top: number, width: number, height: number): string[] => {
+      wrapperA.getBoundingClientRect = () => new DOMRect(left, top, width, height);
+      tool.render(target(wrapperA, 0));
+      return ["x", "y", "w", "h", "cx", "cy"].map((k) =>
+        layer.style.getPropertyValue(`--item-${k}`),
+      );
+    };
+    // Edges at 40.4 / 120.8 and 30.6 / 70.4: 80.4 wide, yet 81 between them.
+    // The middles are those of a pixel, 80.5 and not 80 or 81.
+    expect(place(40.4, 30.6, 80.4, 39.8)).toEqual(["40", "31", "81", "39", "80.5", "50.5"]);
+    // An even size has two middle pixels; either is half a pixel off.
+    expect(place(40, 30, 80, 40)).toEqual(["40", "30", "80", "40", "80.5", "50.5"]);
+  });
+
   it("creates nothing on a second render", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     const first = [...layer.children];
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     expect([...layer.children]).toEqual(first);
   });
 
   it("leaves the drawing alone when the rect cannot be measured", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     const before = layer.style.getPropertyValue("--item-w");
     // What a detached wrapper reports while the card rebuilds around a commit.
     wrapperA.getBoundingClientRect = () =>
@@ -130,76 +153,93 @@ describe("createResizeTool", () => {
         y: 0,
         toJSON: () => ({}),
       }) as DOMRect;
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     expect(layer.style.getPropertyValue("--item-w")).toBe(before);
   });
 
-  it("resolves the wrapper from the handle's index, not from the DOM", () => {
+  it("answers the hit test with the target its handles were drawn for", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperB, index: 1 });
+    tool.render(target(wrapperB, 1));
     const handle = layer.querySelector(".handle-top-left") as HTMLElement;
-    expect(handle.dataset.index).toBe("1");
-    expect(tool.hit(handle)).toEqual({ element: wrapperB, index: 1, grip: "top-left" });
+    expect(tool.hit(handle)).toEqual({ ...target(wrapperB, 1), grip: "top-left" });
+  });
+
+  it("refreshes what its handles answer with when the same item is rendered again", () => {
+    // A form edit leaves the handles mounted; the next gesture must start from
+    // the config as it stands now.
+    const tool = createResizeTool(options);
+    tool.attach(root, layer);
+    tool.render(target(wrapperA, 0));
+    const handle = layer.querySelector(".handle-right") as HTMLElement;
+
+    const geometry = { position: { left: 30, top: 40 }, width: 50, height: 60 };
+    tool.render({ ...target(wrapperA, 0), geometry, anchor: "center" });
+    expect(tool.hit(handle)).toMatchObject({ geometry, anchor: "center" });
+  });
+
+  it("acts on the item a handle was drawn for, even if the target has changed since", () => {
+    const tool = createResizeTool(options);
+    tool.attach(root, layer);
+    tool.render(target(wrapperA, 0));
+    const handle = layer.querySelector(".handle-right") as HTMLElement;
+    // A gesture is live on item 0.
+    handle.dispatchEvent(
+      new PointerEvent("pointerdown", { pointerId: 1, button: 0, bubbles: true }),
+    );
+    expect(tool.gestureIndex()).toBe(0);
+    tool.render(target(wrapperB, 1)); // the selection moves under it
+    expect(tool.hit(handle)?.index).toBe(0);
+    expect(tool.hit(handle)?.element).toBe(wrapperA);
+    tool.detach();
   });
 
   it("mounts nothing when there is no selection", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     tool.render(undefined);
-    expect(layer.querySelectorAll(".handle")).toHaveLength(0);
-  });
-
-  it("mounts nothing on an item the resize does not govern", () => {
-    const tool = createResizeTool({ ...options, getConfig: () => undefined });
-    tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
     expect(layer.querySelectorAll(".handle")).toHaveLength(0);
   });
 
   it("answers the hit test for its own handles, and for nothing else", () => {
     const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     const handle = layer.querySelector(".handle-bottom-right") as HTMLElement;
-    expect(tool.hit(handle)?.grip).toBe("bottom-right");
+    expect(tool.hit(handle)).toMatchObject({ grip: "bottom-right" });
     expect(tool.hit(wrapperA)).toBeUndefined();
   });
 
-  it("mounts the corners alone when the ratio is forced", () => {
+  it("offers corners only while the ratio is locked", () => {
     // A live camera cannot be stretched, so a side handle would be a control that
     // cannot act — a claim the item does not honour.
-    const tool = createResizeTool({
-      ...options,
-      getConfig: () => ({ width: 20, camera_image: "camera.front", camera_view: "live" as const }),
-    });
+    const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render({ ...target(wrapperA, 0), ratioMode: "locked" });
     const grips = [...layer.querySelectorAll(".handle")].map(
       (n) => (n as HTMLElement).dataset.grip,
     );
     expect(grips).toEqual(["top-left", "top-right", "bottom-left", "bottom-right"]);
   });
 
-  it("remounts when the same item stops forcing its ratio", () => {
+  it("offers the sides as well while the ratio is free", () => {
+    const tool = createResizeTool(options);
+    tool.attach(root, layer);
+    tool.render({ ...target(wrapperA, 0), ratioMode: "free" });
+    expect(layer.querySelectorAll(".handle")).toHaveLength(8);
+  });
+
+  it("remounts when the same item stops locking its ratio", () => {
     // `render` short-circuits on an unchanged item, so the set of grips has to
     // be part of what it compares — otherwise leaving Live never brings the side
     // handles back.
-    let live = true;
-    const tool = createResizeTool({
-      ...options,
-      getConfig: () =>
-        live
-          ? { width: 20, camera_image: "camera.front", camera_view: "live" as const }
-          : { width: 20 },
-    });
+    const tool = createResizeTool(options);
     tool.attach(root, layer);
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render({ ...target(wrapperA, 0), ratioMode: "locked" });
     expect(layer.querySelectorAll(".handle")).toHaveLength(4);
 
-    live = false;
-    tool.render({ element: wrapperA, index: 0 });
+    tool.render(target(wrapperA, 0));
     expect(layer.querySelectorAll(".handle")).toHaveLength(8);
     expect(layer.querySelectorAll(".frame")).toHaveLength(1);
   });
