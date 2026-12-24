@@ -1441,8 +1441,6 @@ export class PictureStudioCard extends LitElement {
       /* How far the middle of the frame's line runs outside the item. The frame
          and all eight handles are placed from it. */
       --psc-frame-centre: calc(var(--psc-frame-offset) + var(--psc-frame-width) / 2);
-      /* The line alone: the handles are what gets grabbed. */
-      --psc-frame-opacity: 1;
       /* mdi:eye, inlined once as a mask source. Named here rather than at the
          call site so the glyph is one edit away from being another one. The
          open eye, not the crossed-out one: the mark says the item has
@@ -1822,7 +1820,6 @@ export class PictureStudioCard extends LitElement {
       fill: none;
       stroke: var(--primary-color);
       stroke-width: var(--psc-frame-width);
-      stroke-opacity: var(--psc-frame-opacity);
     }
   `;
 }

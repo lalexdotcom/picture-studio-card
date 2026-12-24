@@ -489,5 +489,4 @@ it("stands the frame's line against the item's edge, on all four sides", async (
   // Half the line out from the item: its inner side is on the edge it moves.
   expectFrameOnItem(card);
   expect(getComputedStyle(line).strokeWidth).toBe("1px");
-  expect(getComputedStyle(line).strokeOpacity).toBe("1");
 });

@@ -519,6 +519,200 @@ describe("createResizeController", () => {
   });
 });
 
+describe("a handle grabbed off its edge", () => {
+  const GRIPS: Grip[] = [
+    "top-left",
+    "top",
+    "top-right",
+    "left",
+    "right",
+    "bottom-left",
+    "bottom",
+    "bottom-right",
+  ];
+  /** 80 x 60 at (40,30), stored as what it measures. */
+  const box = { x: 40, y: 30, width: 80, height: 60 };
+  const stored = { position: START, width: 20, height: 20 };
+  /** The point of the box a grip sits on. */
+  const pointOf = (grip: Grip, b = box): [number, number] => [
+    grip.includes("left") ? b.x : grip.includes("right") ? b.x + b.width : b.x + b.width / 2,
+    grip.includes("top") ? b.y : grip.includes("bottom") ? b.y + b.height : b.y + b.height / 2,
+  ];
+  const toggle = (key: "Shift" | "Alt"): void => {
+    const held = key === "Shift" ? { shiftKey: true } : { altKey: true };
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, ...held }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key }));
+  };
+
+  // A handle is 11px, centred on a line half a pixel outside the box: its centre
+  // and its corners are never on the edge itself.
+  for (const grip of GRIPS) {
+    it(`commits nothing while the pointer stands still, ${grip}`, () => {
+      for (const ratioMode of ["kept", "free", "locked"] as const) {
+        for (const anchor of ["top-left", "center", "auto"] as const) {
+          for (const [dx, dy] of [
+            [0.5, 0.5],
+            [-4, 4],
+            [6, -5],
+          ] as const) {
+            const h = setup({ box, intrinsic: 80 / 60, geometry: stored, ratioMode, anchor, grip });
+            const [x, y] = pointOf(grip);
+            h.send("pointerdown", x + dx, y + dy);
+            h.send("pointermove", x + dx, y + dy);
+            toggle("Shift");
+            toggle("Alt");
+            h.send("pointermove", x + dx, y + dy, { shiftKey: true, altKey: true });
+            h.send("pointerup", x + dx, y + dy);
+            expect(h.commits).toEqual([]);
+            h.controller.detach();
+          }
+        }
+      }
+    });
+  }
+
+  it("commits nothing on a box smaller than a gesture may make one", () => {
+    // Held to the floor, it would jump to 24px at the first event.
+    const small = { x: 40, y: 30, width: 80, height: 12 };
+    for (const shiftKey of [false, true]) {
+      const h = setup({
+        box: small,
+        intrinsic: 80 / 12,
+        geometry: { position: START, width: 20, height: 4 },
+      });
+      h.send("pointerdown", 121, 43);
+      h.send("pointermove", 121, 43, { shiftKey });
+      h.send("pointerup", 121, 43, { shiftKey });
+      expect(h.commits).toEqual([]);
+    }
+  });
+
+  it("commits nothing on a picture that overflows, as modes come and go", () => {
+    // 50.92px tall and 20.92 of them past the edge: written whole in one mode and
+    // left to the picture in the next, which must not tighten anything by itself.
+    for (const grip of GRIPS) {
+      const over = { x: 40, y: 270, width: 81, height: 50.92 };
+      const h = setup({
+        box: over,
+        intrinsic: 81 / 50.92,
+        anchor: "center",
+        grip,
+        geometry: { position: { left: 20.1, top: 98.5 }, width: 20.2 },
+      });
+      const [x, y] = pointOf(grip, over);
+      h.send("pointerdown", x + 1, y - 2);
+      for (let i = 0; i < 2; i++) {
+        h.send("pointermove", x + 1, y - 2, { shiftKey: true, altKey: true });
+        h.send("pointermove", x + 1, y - 2, { altKey: true });
+        h.send("pointermove", x + 1, y - 2, { shiftKey: true });
+        h.send("pointermove", x + 1, y - 2);
+      }
+      h.send("pointerup", x + 1, y - 2);
+      expect(h.commits).toEqual([]);
+      h.controller.detach();
+    }
+  });
+
+  it("does not grow a flat box to the floor when its width is what moves", () => {
+    const h = setup({
+      box: { x: 40, y: 30, width: 80, height: 12 },
+      intrinsic: 80 / 12,
+      ratioMode: "free",
+      geometry: { position: START, width: 20, height: 4 },
+    });
+    h.send("pointerdown", 121, 43);
+    h.send("pointermove", 131, 43);
+    expect([h.wrapper.style.width, h.wrapper.style.height]).toEqual(["90px", "12px"]);
+  });
+
+  it("moves the edge by what the pointer moved, not to the pointer", () => {
+    const h = setup({ box, intrinsic: 80 / 60, geometry: stored, grip: "right" });
+    h.send("pointerdown", 124, 60);
+    h.send("pointermove", 134, 60);
+    expect(h.wrapper.style.width).toBe("90px");
+
+    const left = setup({ box, intrinsic: 80 / 60, geometry: stored, grip: "left" });
+    left.send("pointerdown", 36, 60);
+    left.send("pointermove", 26, 60);
+    expect([left.wrapper.style.left, left.wrapper.style.width]).toEqual(["30px", "90px"]);
+  });
+
+  it("keeps the offset when ALT and SHIFT change mid-gesture", () => {
+    const h = setup({
+      box: { x: 160, y: 120, width: 80, height: 60 },
+      intrinsic: 80 / 60,
+      anchor: "center",
+      ratioMode: "free",
+      geometry: { position: { left: 50, top: 50 }, width: 20, height: 20 },
+    });
+    const drawn = () => {
+      const { left, top, width, height } = h.wrapper.style;
+      return [left, top, width, height];
+    };
+    h.send("pointerdown", 244, 184);
+    h.send("pointermove", 264, 184);
+    const free = ["160px", "120px", "100px", "60px"];
+    expect(drawn()).toEqual(free);
+    // The centre holds, so the same 20px count on both sides.
+    h.send("pointermove", 264, 184, { altKey: true });
+    expect(drawn()).toEqual(["140px", "120px", "120px", "60px"]);
+    // kx = 1.25, ky = 1 -> k = (1.25*6400 + 1*3600) / 10000 = 1.16.
+    h.send("pointermove", 264, 184, { shiftKey: true });
+    expect(drawn()).toEqual(["160px", "120px", "93px", "70px"]);
+    h.send("pointermove", 264, 184);
+    expect(drawn()).toEqual(free);
+  });
+});
+
+it("leaves the held edge of an overflowing box where it is once ALT is let go", () => {
+  // Under ALT the left edge came in to 0, and may not leave again under ALT. It is
+  // not a moving edge without it, so it goes back to where the box started.
+  const h = setup({
+    box: { x: -100, y: 30, width: 300, height: 60 },
+    anchor: "center",
+    grip: "right",
+    geometry: { position: { left: 12.5, top: 20 }, width: 75, height: 20 },
+  });
+  h.send("pointerdown", 200, 60);
+  h.send("pointermove", 100, 60, { altKey: true });
+  h.send("pointermove", 100, 60, { altKey: true });
+  h.send("pointermove", 2000, 60);
+  // From -100 to the surface's own right edge, at 400.
+  expect([h.wrapper.style.left, h.wrapper.style.width]).toEqual(["-100px", "500px"]);
+});
+
+describe("a height kept in proportion", () => {
+  it("stores the pixels drawn, though the box was measured up to a pixel off its numbers", () => {
+    // Without round() the browser draws 60.81px from 29.6 to 90.4, which rounded
+    // edges make 60. Three times the box, that difference is worth more than 2px.
+    const h = setup({
+      box: { x: 40, y: 29.6, width: 80, height: 60.81 },
+      intrinsic: 80 / 60.81,
+      geometry: { position: { left: 10, top: 9.87 }, width: 20, height: 20.27 },
+    });
+    h.send("pointerdown", 120, 90);
+    h.send("pointermove", 280, 210);
+    const drawn = Number.parseFloat(h.wrapper.style.height);
+    h.send("pointerup", 280, 210);
+    const height = h.commits[0]?.geometry.height ?? 0;
+    expect(Math.abs((height * SURFACE.height) / 100 - drawn)).toBeLessThan(0.05);
+  });
+
+  it("stores 100 for a height drawn over the whole surface", () => {
+    // 33.37 % of 300 is drawn as 100px; three times that would be 100.11.
+    const h = setup({
+      box: { x: 0, y: 0, width: 80, height: 100 },
+      intrinsic: 0.8,
+      anchor: "auto",
+      geometry: { position: { left: 0, top: 0 }, width: 20, height: 33.37 },
+    });
+    h.send("pointerdown", 80, 100);
+    h.send("pointermove", 240, 300);
+    h.send("pointerup", 240, 300);
+    expect(h.commits[0]?.geometry).toMatchObject({ width: 60, height: 100 });
+  });
+});
+
 describe("the three ratio modes", () => {
   /** A box 80 x 60 stored as 20 % and 20 %, its bottom-right corner pulled by (80, 0). */
   const pulled = (ratioMode: RatioMode, shiftKey: boolean): BoxGeometry | undefined => {

@@ -71,6 +71,12 @@ interface AxisState {
    * rather than a second gesture.
    */
   trailing: boolean | undefined;
+  /**
+   * How far past the grabbed edge the pointer went down. A handle is wider than
+   * the edge it moves, so without this the edge would leap to the pointer at the
+   * first event, displacement or not.
+   */
+  grab: number;
   /** The anchor's share of the box, for the ALT mode. */
   anchorFraction: number;
   /** Where the stored coordinate puts the anchor, in surface pixels. */
@@ -102,6 +108,8 @@ interface ResizeState {
   /** Last pointer position, so the keyboard can replay the same computation. */
   clientX: number;
   clientY: number;
+  /** Whether the pointer has left the point it went down on. */
+  moved: boolean;
   /** What `onStretch` last announced, so it is only raised on a change. */
   stretched: boolean;
   /**
@@ -140,6 +148,7 @@ export const createResizeController = (options: ResizeOptions) => {
     size: number,
     container: number,
     trailing: boolean | undefined,
+    pointer: number,
     fraction: number,
     coordinate: number,
     written: boolean,
@@ -156,6 +165,7 @@ export const createResizeController = (options: ResizeOptions) => {
       whole0,
       container,
       trailing,
+      grab: pointer - (trailing ? origin + size0 : origin),
       anchorFraction: fraction,
       anchorPoint: (container * coordinate) / 100,
       leadingBounds: OPEN_BOUNDS,
@@ -214,6 +224,7 @@ export const createResizeController = (options: ResizeOptions) => {
         box.width,
         surfaceBox.width,
         grabs.x,
+        ev.clientX - surfaceBox.left,
         fractionOf(anchor, position, "x"),
         position.left,
         true,
@@ -223,6 +234,7 @@ export const createResizeController = (options: ResizeOptions) => {
         box.height,
         surfaceBox.height,
         grabs.y,
+        ev.clientY - surfaceBox.top,
         fractionOf(anchor, position, "y"),
         position.top,
         writesHeight,
@@ -230,6 +242,7 @@ export const createResizeController = (options: ResizeOptions) => {
       hadHeight,
       clientX: ev.clientX,
       clientY: ev.clientY,
+      moved: false,
       stretched: hadHeight,
       lastFree: false,
       originStyle: {
@@ -274,7 +287,8 @@ export const createResizeController = (options: ResizeOptions) => {
         sizeRange(fixed, slopes.leading, a.leadingBounds),
         sizeRange(fixed, slopes.trailing, a.trailingBounds),
       ),
-      { lo: RESIZE_FLOOR_PX, hi: Number.POSITIVE_INFINITY },
+      // A box already under the floor is not grown to it, only kept from shrinking.
+      { lo: Math.min(RESIZE_FLOOR_PX, a.size0, a.whole0), hi: Number.POSITIVE_INFINITY },
     );
   };
 
@@ -306,6 +320,10 @@ export const createResizeController = (options: ResizeOptions) => {
    * Under ALT the point held is the STORED one, not the one the rounded box
    * suggests: half of an odd size is not a whole number, and measuring from the
    * box would walk the anchor a little further at each gesture.
+   *
+   * Only an edge that moves is kept inside its bounds, as in `sizeBounds`. A held
+   * one stays where it was, even when another mode has tightened its bounds since:
+   * the size was worked out from there, and moving it would push the other out.
    */
   const leadFor = (a: AxisState, fraction: number | null): number => {
     if (a.trailing === undefined) return a.lead;
@@ -314,7 +332,11 @@ export const createResizeController = (options: ResizeOptions) => {
       fraction === null
         ? edgeAt(fixedPoint(a.origin, a.size0, a.trailing, null), a.size, a.trailing, null).leading
         : a.anchorPoint - fraction * a.size;
-    return wholeWithin(lead, { lo: a.leadingBounds.lo, hi: a.trailingBounds.hi - a.size });
+    const moves = edgeSlopes(a.trailing, fraction);
+    return wholeWithin(lead, {
+      lo: moves.leading === 0 ? Number.NEGATIVE_INFINITY : a.leadingBounds.lo,
+      hi: moves.trailing === 0 ? Number.POSITIVE_INFINITY : a.trailingBounds.hi - a.size,
+    });
   };
 
   /**
@@ -325,6 +347,11 @@ export const createResizeController = (options: ResizeOptions) => {
    */
   const apply = (clientX: number, clientY: number, shift: boolean, alt: boolean): void => {
     if (!state) return;
+    // Every constraint below acts on a displacement. Asked without one, each would
+    // still answer in its own rounding, and a box already past an edge would be
+    // pulled in by a fraction of a pixel nobody dragged.
+    state.moved ||= clientX !== state.clientX || clientY !== state.clientY;
+    if (!state.moved) return;
     const surface = options.getSurface();
     if (!surface) return;
     const surfaceBox = surface.getBoundingClientRect();
@@ -355,24 +382,19 @@ export const createResizeController = (options: ResizeOptions) => {
     ratchet(state.x, fx, true);
     ratchet(state.y, fy, stretched);
 
-    const px = clientX - surfaceBox.left;
-    const py = clientY - surfaceBox.top;
-    const fixedX = activeX
-      ? fixedPoint(state.x.origin, state.x.size0, state.x.trailing as boolean, fx)
-      : undefined;
-    const fixedY = activeY
-      ? fixedPoint(state.y.origin, state.y.size0, state.y.trailing as boolean, fy)
-      : undefined;
-
+    /** The size that brings the grabbed edge where the pointer has taken it. */
+    const asked = (a: AxisState, pointer: number, fraction: number | null): number | undefined => {
+      if (a.trailing === undefined) return undefined;
+      const fixed = fixedPoint(a.origin, a.size0, a.trailing, fraction);
+      const size = requestedSize(pointer - a.grab, fixed, a.trailing, fraction);
+      if (size === undefined || Math.abs(size - a.size0) >= GRAIN) return size;
+      // Back where it started, so exactly the size it had: a sum that comes back a hair under
+      // a picture's 40.5px would round to the wrong side.
+      return free ? a.whole0 : a.size0;
+    };
     const wanted = {
-      x:
-        fixedX === undefined
-          ? undefined
-          : requestedSize(px, fixedX, state.x.trailing as boolean, fx),
-      y:
-        fixedY === undefined
-          ? undefined
-          : requestedSize(py, fixedY, state.y.trailing as boolean, fy),
+      x: asked(state.x, clientX - surfaceBox.left, fx),
+      y: asked(state.y, clientY - surfaceBox.top, fy),
     };
     const boundsX = sizeBounds(state.x, fx);
     const boundsY = sizeBounds(state.y, fy);
@@ -464,8 +486,8 @@ export const createResizeController = (options: ResizeOptions) => {
    * with it, and the next move resynchronises with nothing to repair. Auto-
    * repeat needs no guard: the computation is idempotent in its inputs.
    *
-   * A modifier toggled with no movement at all since pointerdown is a no-op by
-   * construction: the constraint only acts on a displacement, and there is none.
+   * A modifier toggled with no movement at all since pointerdown is a no-op:
+   * `apply` waits for the pointer to leave the point it went down on.
    */
   const onKey = (ev: KeyboardEvent): void => {
     if (!state) return;
@@ -508,8 +530,11 @@ export const createResizeController = (options: ResizeOptions) => {
     // in the first place, which the suite deliberately provokes.
     if (!s.lastFree && stored !== undefined) {
       const scaled = Math.round(stored * scale * 100) / 100;
-      const described = Math.abs((stored * surfaceHeight) / 100 - s.y.size0) <= 0.5 + GRAIN;
-      if (!described || redraws(scaled, surfaceHeight, s.y.size)) return scaled;
+      // Up to a pixel and not a half: a browser that cannot round draws both edges
+      // on fractions, and the gesture rounded each.
+      const described = Math.abs((stored * surfaceHeight) / 100 - s.y.size0) <= 1 + GRAIN;
+      const whole = s.y.size === drawnPx(surfaceHeight);
+      if (!described || (!whole && redraws(scaled, surfaceHeight, s.y.size))) return scaled;
     }
     return percentOfContainer(s.y.size, surfaceHeight);
   };
@@ -538,10 +563,11 @@ export const createResizeController = (options: ResizeOptions) => {
     const reachedNear = lead === 0 && a.origin !== 0;
     const reachedFar =
       lead === drawnPx(container - size) && Math.abs(lead + size - a.origin - a.size0) > 0.5;
+    const whole = size === drawnPx(container);
     const holds = drawnPx(toPx(stored, container, size, offset)) === lead;
     if (holds && !reachedNear && !reachedFar) return { coordinate: stored };
 
-    if (holds && offset !== null && storesSize) {
+    if (holds && offset !== null && storesSize && !whole) {
       // The share of the box on the side of the edge, and the room it has there.
       const share = (reachedNear ? offset : 100 - offset) / 100;
       const room = reachedNear ? stored : 100 - stored;
@@ -549,7 +575,7 @@ export const createResizeController = (options: ResizeOptions) => {
       if (redraws(exact, container, size)) return { coordinate: stored, size: exact };
     }
     // A box over the whole surface leaves nothing free, not a fraction of a pixel.
-    const box = size === drawnPx(container) ? container : size;
+    const box = whole ? container : size;
     return { coordinate: coordinateAt(lead, container, box, offset) };
   };
 

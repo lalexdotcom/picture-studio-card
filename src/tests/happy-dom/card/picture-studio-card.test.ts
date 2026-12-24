@@ -1661,14 +1661,6 @@ describe("resize handles", () => {
     expect(rules.get(".handles .frame rect")).toContain("stroke-width: var(--psc-frame-width)");
   });
 
-  it("lets the frame's line fade, and never the handles", async () => {
-    const faded = cssRules(PictureStudioCard.styles).filter((rule) =>
-      rule.text.includes("var(--psc-frame-opacity)"),
-    );
-    expect(faded.map((rule) => rule.selector)).toEqual([".handles .frame rect"]);
-    expect(faded[0]?.text).toContain("stroke-opacity: var(--psc-frame-opacity)");
-  });
-
   it("turns a selected item's dashes off through a property the item inherits", async () => {
     const rules = cssRules(PictureStudioCard.styles);
     expect(rules.get(".editing .item.selected")).toBe("--psc-zone-line: transparent;");

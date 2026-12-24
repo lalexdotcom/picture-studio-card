@@ -138,12 +138,24 @@ for (const type of BOXED) {
         for (const handle of handles) expectWhole(edges(card, handle));
       });
 
-      it(`changes nothing when a handle is pressed and released, ${at}`, async () => {
+      it(`changes nothing when a handle is pressed and the pointer stands still, ${at}`, async () => {
         const { card, spy, wrapper } = await selected(boxed(type, position, anchor));
         const before = edges(card, wrapper);
         for (const handle of root(card).querySelectorAll<HTMLElement>(".handles .handle")) {
-          await press(card, handle, { x: 100, y: 100 });
-          await release(card, handle, { x: 100, y: 100 });
+          const { left, top, width, height } = rectInLayer(card, handle);
+          // Its centre, then a corner: neither is on the edge the handle moves.
+          for (const at of [
+            { x: left + width / 2, y: top + height / 2 },
+            { x: left + 1, y: top + 1 },
+          ]) {
+            await press(card, handle, at);
+            await move(card, handle, at);
+            for (const shiftKey of [true, false]) {
+              const type = shiftKey ? "keydown" : "keyup";
+              window.dispatchEvent(new KeyboardEvent(type, { key: "Shift", shiftKey }));
+            }
+            await release(card, handle, at);
+          }
         }
         expect(spy.geometries).toHaveLength(0);
         expect(spy.commits).toHaveLength(0);
