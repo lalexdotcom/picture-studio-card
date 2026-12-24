@@ -38,6 +38,18 @@ A label puts text on the picture: the entity's state, its name, or both. A tempe
 
 You can set its [anchor](#anchor), its [size](#size), its [appearance](#appearance) and its [visibility](#visibility).
 
+### Images
+
+An image is a second picture on the first one: a file, a camera view or an `image` entity, at the size you give it. It is what you want when a part of the picture has to change with your home — a camera inset, a door that shows open or closed — or for an overlay of your own. A tap on it does nothing unless you give it something to do.
+
+You can set its [anchor](#anchor), its [size](#image-items) by dragging its handles, and its [visibility](#visibility).
+
+### Clickable areas
+
+A clickable area is a part of the picture that takes a tap and shows nothing of its own. It is what you want to tap the real things in a photo or a camera view — a door, a pool light — without an icon over them.
+
+You can set its [anchor](#anchor), its size by dragging its handles, and its [visibility](#visibility).
+
 ## Install
 
 ### Requirements
@@ -91,7 +103,7 @@ Updating means repeating steps 1 and 2, then hard-refreshing. Appending a query 
 2. **Add card**.
 3. Search for **Picture Studio**.
 4. Pick the background image.
-5. Add badges, icons or labels, then drag them onto the image in the preview.
+5. Add badges, icons, labels, images or clickable areas, then drag them onto the image in the preview.
 6. **Save**.
 
 ## Card configuration

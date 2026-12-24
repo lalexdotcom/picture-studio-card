@@ -1,5 +1,7 @@
 # Hotspot Element Implementation Plan
 
+> **Note:** several behaviours changed after this plan was written. The reference is the amended spec, [`2026-12-24-hotspot-element-design.md`](../specs/2026-12-24-hotspot-element-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add an invisible clickable area (`type: hotspot`) with an entity, sized by the same handles as an image, through a tool contract that names no element kind.
