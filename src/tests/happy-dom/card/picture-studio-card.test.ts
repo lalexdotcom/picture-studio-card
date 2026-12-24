@@ -1575,6 +1575,29 @@ describe("resize handles", () => {
     expect(icon?.querySelectorAll(".handle")).toHaveLength(0);
   });
 
+  // From the config and not from a boolean: the card is what turns one into the
+  // other, and a live camera given side handles could be committed a height.
+  const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
+  it.each([
+    ["live", CORNERS],
+    ["auto", [...CORNERS, "top", "right", "bottom", "left"]],
+  ])("draws the grips a camera_view %s image allows", async (camera_view, expected) => {
+    const { card } = await editing({
+      ...HANDLED,
+      items: [
+        {
+          type: "element",
+          position: { top: "10%", left: "10%" },
+          config: { type: "image", width: 20, camera_image: "camera.front", camera_view },
+        },
+      ],
+    });
+    const grips = [...root(card).querySelectorAll(".handles .handle")].map(
+      (h) => (h as HTMLElement).dataset.grip,
+    );
+    expect(grips).toEqual(expected);
+  });
+
   it("renders an empty handles layer, last inside .root", async () => {
     const { card } = await editing();
     (card as unknown as { selected?: number }).selected = 1;
