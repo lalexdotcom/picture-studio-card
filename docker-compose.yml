@@ -1,6 +1,8 @@
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:stable
+    # The minimum this card asks for in hacs.json, not the latest: it is the version to
+    # test on. Raise the two together.
+    image: ghcr.io/home-assistant/home-assistant:2026.9.0
     container_name: picture-studio-ha
     volumes:
       - ./.ha/config:/config
