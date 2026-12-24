@@ -2,6 +2,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { activeEditor, registerCard, subscribeEditors } from "../broker";
 import {
   BACKGROUND_KEYS,
+  CUSTOM_PREFIX,
   EDITOR_TAG,
   type ElementConfig,
   HOTSPOT_TAG,
@@ -65,13 +66,28 @@ const isErrorBadge = (el: LovelaceBadgeElement): boolean =>
   (el as unknown as HTMLElement).tagName.toLowerCase() === ERROR_BADGE_TAG;
 
 /**
- * The item config each error badge was drawn for, as text: Home Assistant may
- * hand back a copy of a config nobody changed.
+ * What each error badge was drawn for, as `badgeSource` puts it.
  *
  * Kept because an error badge cannot be asked. What it was configured with is
  * the message it displays, not the item's config.
  */
 const ERROR_BADGE_SOURCE = new WeakMap<LovelaceBadgeElement, string>();
+
+/**
+ * Everything Home Assistant's answer for a badge depends on: its config, and
+ * whether the element a `custom:` type names exists yet. A resource that loads
+ * late changes the second and not the first.
+ *
+ * As text, because Home Assistant may hand back a copy of a config nobody
+ * changed.
+ */
+const badgeSource = (config: BadgeConfig): string => {
+  const type = String(config.type ?? "");
+  const exists =
+    !type.startsWith(CUSTOM_PREFIX) ||
+    customElements.get(type.slice(CUSTOM_PREFIX.length)) !== undefined;
+  return JSON.stringify([config, exists]);
+};
 
 /**
  * A badge type Home Assistant cannot build, used to make its factory fail on
@@ -871,7 +887,7 @@ export class PictureStudioCard extends LitElement {
         }
 
         if (item.type === "badge" && isErrorBadge(child)) {
-          ERROR_BADGE_SOURCE.set(child, JSON.stringify(item.config));
+          ERROR_BADGE_SOURCE.set(child, badgeSource(item.config));
         }
 
         const wrapper = document.createElement("div");
@@ -928,13 +944,13 @@ export class PictureStudioCard extends LitElement {
    *
    * An error badge is not the badge the item asks for: the item's config would
    * replace the message it displays, and never turn it into that badge once the
-   * config is repaired. It is left alone while the config is the one it was drawn
-   * for, and not only to spare work: a new error badge for a missing `custom:`
+   * config is repaired. It is left alone while nothing it was drawn for has
+   * changed, and not only to spare work: a new error badge for a missing `custom:`
    * type starts hidden for two seconds, so rebuilding on every move would make it
    * blink.
    */
   private _configureBadge(badge: LovelaceBadgeElement, config: BadgeConfig): boolean {
-    if (isErrorBadge(badge)) return ERROR_BADGE_SOURCE.get(badge) === JSON.stringify(config);
+    if (isErrorBadge(badge)) return ERROR_BADGE_SOURCE.get(badge) === badgeSource(config);
     try {
       badge.setConfig(config);
       return true;
@@ -950,13 +966,16 @@ export class PictureStudioCard extends LitElement {
   /** Ask Home Assistant for a badge again, in place of the one drawn. */
   private async _rebuildBadge(index: number, old: LovelaceBadgeElement): Promise<void> {
     const helpers = await window.loadCardHelpers();
+    // A card the edit dialog has replaced shares its elements with the one that
+    // adopted them, and would put a badge of its own, older config among them.
+    if (!this.isConnected) return;
     // Read after the await: a newer config may have landed while the helpers
     // loaded, and a full rebuild may have replaced this badge already.
     const item = this._config?.items[index];
     if (item?.type !== "badge" || this._elements[index] !== old) return;
     const child = this._createChild(item, helpers);
     if (!child) return;
-    if (isErrorBadge(child)) ERROR_BADGE_SOURCE.set(child, JSON.stringify(item.config));
+    if (isErrorBadge(child)) ERROR_BADGE_SOURCE.set(child, badgeSource(item.config));
     if (this._hass) child.hass = this._hass;
     (old as unknown as HTMLElement).replaceWith(child as unknown as HTMLElement);
     this._elements[index] = child;

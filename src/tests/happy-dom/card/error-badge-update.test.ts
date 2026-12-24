@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
-import type { PictureStudioCard } from "../../../card/picture-studio-card";
+import { type PictureStudioCard, resetAdoptionStash } from "../../../card/picture-studio-card";
 import { CARD_TAG } from "../../../config";
 import { FAKE_TAG, FakeChild, flush, installHelpers, wrappers } from "./harness";
 
@@ -177,5 +177,112 @@ describe("a badge that refuses the config it is handed", () => {
     expect(tag(child(card))).toBe(FAKE_TAG);
     expect(child(card).config).toEqual({ type: PICKY, entity: "light.b" });
     expect(wrappers(card)[0]?.children).toHaveLength(1);
+  });
+});
+
+/**
+ * The edit dialog builds a new card at every config change, configures it, then
+ * puts it in the place of the old one — whose elements it adopts.
+ */
+describe("a badge in error, in the edit dialog", () => {
+  const LATE = "custom:late-badge";
+  const badge = (type: string, config: object = {}) => ({ ...ITEM, config: { type, ...config } });
+
+  const preview = (items: unknown[]): PictureStudioCard => {
+    const card = document.createElement(CARD_TAG) as PictureStudioCard;
+    card.preview = true;
+    card.setConfig({ items });
+    return card;
+  };
+  const open = async (items: unknown[]): Promise<PictureStudioCard> => {
+    resetAdoptionStash();
+    const card = preview(items);
+    document.body.append(card);
+    await flush();
+    return card;
+  };
+  const replace = (old: PictureStudioCard, items: unknown[]): PictureStudioCard => {
+    const card = preview(items);
+    old.replaceWith(card);
+    return card;
+  };
+
+  it("asks again when the element of a custom type arrives late", async () => {
+    const helpers = await window.loadCardHelpers();
+    (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => ({
+      ...helpers,
+      createBadgeElement: (config: { type: string }) => {
+        built++;
+        const defined = customElements.get("late-badge");
+        const el = document.createElement(defined ? "late-badge" : "hui-error-badge");
+        (el as ErrorBadge).config = defined ? (config as object) : { error: "doesn't exist" };
+        return el;
+      },
+    });
+    let card = await open([badge(LATE)]);
+    const inError = child(card);
+    card = replace(card, [badge(LATE)]);
+    await flush();
+    expect(child(card)).toBe(inError);
+    expect(built).toBe(1);
+
+    // Home Assistant builds the card again, with the same config.
+    customElements.define("late-badge", class extends FakeChild {});
+    card = replace(card, [badge(LATE)]);
+    await flush();
+    expect(tag(child(card))).toBe("late-badge");
+  });
+
+  describe("while the helpers are still loading", () => {
+    let release: () => void;
+
+    /** From here on, nothing is rebuilt until `release`. */
+    const hold = async (): Promise<void> => {
+      const helpers = await window.loadCardHelpers();
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => {
+        await gate;
+        return helpers;
+      };
+    };
+
+    for (const [name, first, then, last] of [
+      ["two changes", {}, { entity: "light.a" }, { entity: "light.b" }],
+      ["a change and its undo", {}, { entity: "light.a" }, {}],
+      ["a refused config, then a good one", { entity: "light.a" }, {}, { entity: "light.b" }],
+    ] as const) {
+      it(`${name}: the card on screen shows its own config`, async () => {
+        const old = await open([badge(PICKY, first)]);
+        await hold();
+        const replaced = replace(old, [badge(PICKY, then)]);
+        await flush();
+        const card = replace(replaced, [badge(PICKY, last)]);
+        await flush();
+        release();
+        await flush();
+
+        expect(tag(child(card))).toBe("entity" in last ? FAKE_TAG : "hui-error-badge");
+        if ("entity" in last) expect(child(card).config).toEqual({ type: PICKY, ...last });
+        else expect(child(card).config?.error).toBe("entity required (no note)");
+        expect(wrappers(card)[0]?.children).toHaveLength(1);
+      });
+    }
+
+    it("a list whose badge was replaced meanwhile is left alone", async () => {
+      const card = await open([badge(PICKY)]);
+      await hold();
+      card.setConfig({ items: [badge(PICKY, { entity: "light.a" })] });
+      await flush();
+      card.setConfig({ items: [badge(PICKY, { entity: "light.b" })] });
+      await flush();
+      built = 0;
+      release();
+      await flush();
+      expect(built).toBe(1);
+      expect(child(card).config).toEqual({ type: PICKY, entity: "light.b" });
+      expect(wrappers(card)[0]?.children).toHaveLength(1);
+    });
   });
 });
