@@ -48,7 +48,7 @@ export class PictureStudioToolbar extends LitElement {
   declare item?: PictureItem;
   declare index?: number;
 
-  /** The proportions are an image's alone: nothing else has a box to stretch. */
+  /** Only an image has natural proportions to restore. */
   private get _isImage(): boolean {
     const item = this.item;
     return item?.type === "element" && item.config.type === "image";

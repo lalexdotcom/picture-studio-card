@@ -68,6 +68,11 @@ describe("hotspotForm", () => {
     expect(hotspotForm.fromFormData(config, { entity: "" })).not.toHaveProperty("entity");
   });
 
+  it("keeps a key it does not know", () => {
+    const written = { ...config, card_mod: { style: "" } } as HotspotElementConfig;
+    expect(hotspotForm.fromFormData(written, { width: 30, height: 10 })).toHaveProperty("card_mod");
+  });
+
   it("offers neither keep_ratio nor any picture source", () => {
     expect(renderedFields()).toEqual([
       "entity",

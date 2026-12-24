@@ -341,7 +341,7 @@ export class PictureStudioImage extends LitElement {
     const config = this._config;
     if (!config) return;
     if (changed.has("_config")) {
-      // The same rule as the other two kinds, on the config the kind's defaults
+      // The same rule as the other kinds, on the config the kind's defaults
       // have already been merged into: an image defaults to `none`, so a picture
       // nobody gave an action offers no cursor.
       this.toggleAttribute("clickable", isClickable(config));

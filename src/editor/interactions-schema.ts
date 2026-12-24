@@ -2,7 +2,7 @@ import type { ElementConfig } from "../config";
 import { defaultActionName, type ElementKind } from "../element-kinds";
 
 /**
- * The interactions section of a kind that shows nothing but its actions.
+ * An interactions section that holds the three actions and nothing else.
  *
  * `default_action` is what the selector DISPLAYS when the config carries
  * nothing, so it is read from the kind: an image with no action does nothing,
