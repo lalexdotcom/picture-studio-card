@@ -39,6 +39,9 @@
   "Error". The message now stays.
 - A badge in error stayed in error after you corrected its settings, unless you
   also changed its type. It now shows as soon as the settings are right.
+- When a custom badge refused its new settings, the whole card stopped updating:
+  items kept their old settings and positions. Now only that badge shows an error,
+  until its settings are right again.
 - A `hold_action:` or `double_tap_action:` left empty in the YAML made an item
   ignore every tap. An empty action now counts as no action.
 - Resizing an item that sticks out of the picture, while pressing or releasing

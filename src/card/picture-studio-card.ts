@@ -898,11 +898,11 @@ export class PictureStudioCard extends LitElement {
         if (item.type === "unknown") return;
         const child = this._elements[index];
         if (!child) return;
-        // An error badge is not the badge the item asks for: the item's config
-        // would replace the message it displays, and never turn it into that
-        // badge once the config is repaired.
-        if (isErrorBadge(child)) void this._refreshErrorBadge(index);
-        else child.setConfig(item.config as unknown as BadgeConfig);
+        if (item.type === "badge") {
+          if (!this._configureBadge(child, item.config)) void this._rebuildBadge(index, child);
+        } else {
+          child.setConfig(item.config as unknown as BadgeConfig);
+        }
         // The config the gesture committed has landed, so the element derives
         // its own fit mode again. Left in place, a stale override would outlive
         // a later change made through the form — the element survives a config
@@ -924,31 +924,41 @@ export class PictureStudioCard extends LitElement {
   }
 
   /**
-   * Ask Home Assistant again for a badge it drew in error, if its config changed.
+   * Hand a badge its config, and answer whether what is drawn now matches it.
    *
-   * Left alone otherwise, and not only to spare work: a new error badge for a
-   * missing `custom:` type starts hidden for two seconds, so rebuilding on every
-   * move would make it blink.
+   * An error badge is not the badge the item asks for: the item's config would
+   * replace the message it displays, and never turn it into that badge once the
+   * config is repaired. It is left alone while the config is the one it was drawn
+   * for, and not only to spare work: a new error badge for a missing `custom:`
+   * type starts hidden for two seconds, so rebuilding on every move would make it
+   * blink.
    */
-  private async _refreshErrorBadge(index: number): Promise<void> {
-    const stale = () => {
-      const item = this._config?.items[index];
-      const old = this._elements[index];
-      if (item?.type !== "badge" || !old || !isErrorBadge(old)) return undefined;
-      const source = JSON.stringify(item.config);
-      return ERROR_BADGE_SOURCE.get(old) === source ? undefined : { item, old, source };
-    };
-    if (!stale()) return;
+  private _configureBadge(badge: LovelaceBadgeElement, config: BadgeConfig): boolean {
+    if (isErrorBadge(badge)) return ERROR_BADGE_SOURCE.get(badge) === JSON.stringify(config);
+    try {
+      badge.setConfig(config);
+      return true;
+    } catch {
+      // Not reported here: Home Assistant's factory is about to meet the same
+      // refusal, and it logs it and draws it. Left to escape, it would stop the
+      // sync, and no item after this one would get its config, nor any its
+      // position.
+      return false;
+    }
+  }
+
+  /** Ask Home Assistant for a badge again, in place of the one drawn. */
+  private async _rebuildBadge(index: number, old: LovelaceBadgeElement): Promise<void> {
     const helpers = await window.loadCardHelpers();
-    // Asked again after the await: a newer config, or a full rebuild, may have
-    // landed while the helpers loaded.
-    const found = stale();
-    if (!found) return;
-    const child = this._createChild(found.item, helpers);
+    // Read after the await: a newer config may have landed while the helpers
+    // loaded, and a full rebuild may have replaced this badge already.
+    const item = this._config?.items[index];
+    if (item?.type !== "badge" || this._elements[index] !== old) return;
+    const child = this._createChild(item, helpers);
     if (!child) return;
-    if (isErrorBadge(child)) ERROR_BADGE_SOURCE.set(child, found.source);
+    if (isErrorBadge(child)) ERROR_BADGE_SOURCE.set(child, JSON.stringify(item.config));
     if (this._hass) child.hass = this._hass;
-    (found.old as unknown as HTMLElement).replaceWith(child as unknown as HTMLElement);
+    (old as unknown as HTMLElement).replaceWith(child as unknown as HTMLElement);
     this._elements[index] = child;
   }
 

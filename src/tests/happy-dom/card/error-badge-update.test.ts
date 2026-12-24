@@ -38,6 +38,12 @@ beforeEach(() => {
     el.config = refused
       ? { error: `entity required (${config.note ?? "no note"})` }
       : (config as object);
+    if (config.type === PICKY && !refused) {
+      (el as unknown as FakeChild).setConfig = (next) => {
+        if (!(next as { entity?: string }).entity) throw new Error("entity required");
+        el.config = next as object;
+      };
+    }
     return el;
   };
   (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = async () => ({
@@ -130,5 +136,46 @@ describe("a badge in error, when the card's config changes", () => {
     expect(child(card, 0)).toBe(first);
     expect(child(card, 2)).toBe(last);
     expect(tag(child(card, 1))).toBe(FAKE_TAG);
+  });
+});
+
+describe("a badge that refuses the config it is handed", () => {
+  const ok = (entity: string, left: string) => ({
+    type: "badge",
+    position: { top: "10%", left },
+    config: { type: "entity", entity },
+  });
+  const picky = (config: object) => ({ ...ITEM, config: { type: PICKY, ...config } });
+
+  it("is drawn in error, and the other items still get their config and position", async () => {
+    const card = await mountCard({ items: [picky({ entity: "light.a" }), ok("light.b", "20%")] });
+    const before = wrappers(card)[1]?.getAttribute("style");
+
+    await update(card, [picky({}), ok("light.c", "70%")]);
+
+    expect(tag(child(card, 0))).toBe("hui-error-badge");
+    expect(child(card, 0).config?.error).toBe("entity required (no note)");
+    expect(child(card, 1).config).toEqual({ type: "entity", entity: "light.c" });
+    expect(wrappers(card)[1]?.getAttribute("style")).not.toBe(before);
+  });
+
+  it("comes back once its config is repaired", async () => {
+    const card = await mountCard({ items: [picky({ entity: "light.a" })] });
+    await update(card, [picky({})]);
+    expect(tag(child(card))).toBe("hui-error-badge");
+    await update(card, [picky({ entity: "light.b" })]);
+    expect(tag(child(card))).toBe(FAKE_TAG);
+    expect(child(card).config).toEqual({ type: PICKY, entity: "light.b" });
+  });
+
+  it("ends on the last config when two land in a row", async () => {
+    const card = await mountCard({ items: [picky({ entity: "light.a" })] });
+    card.setConfig({ items: [picky({})] });
+    await card.updateComplete;
+    card.setConfig({ items: [picky({ entity: "light.b" })] });
+    await flush();
+    expect(tag(child(card))).toBe(FAKE_TAG);
+    expect(child(card).config).toEqual({ type: PICKY, entity: "light.b" });
+    expect(wrappers(card)[0]?.children).toHaveLength(1);
   });
 });
