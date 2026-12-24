@@ -92,10 +92,6 @@ export class HuiImageStub extends HTMLElement {
    *     (16:9). The camera served 600 × 410, overflowing the box by 72.5 px.
    *   - When `aspectRatio = "WxH"` is set, the padding-bottom becomes (h/w)×100 %.
    *
-   * The guard in `applyLiveCameraRatio` reads `padding-bottom / offsetWidth` from
-   * this container. The browser-lane ratio assertion reads the resulting layout
-   * height. Modelled from a real browser; not invented.
-   *
    * **Async shadow DOM** — measured on HA frontend 20260729.6:
    * `PictureStudioImage.updated()` fires before `hui-image` has settled its own
    * shadow DOM on the first render. A synchronous stub cannot reproduce this at
@@ -139,9 +135,7 @@ export class HuiImageStub extends HTMLElement {
    * to the supplied ratio — exactly what the real hui-image does once
    * `parseAspectRatio` resolves the string.
    *
-   * Called only after `await hui-image.updateComplete` in `applyLiveCameraRatio`,
-   * so `#container` is always defined by the time this setter fires in practice.
-   * The early-return guard covers any future caller that does not await.
+   * Ignored while the shadow DOM is not there yet; see `updateComplete`.
    */
   set aspectRatio(value: string | undefined) {
     const container = this.#container;
@@ -237,10 +231,7 @@ export const mountCard = async (config: unknown, hass?: unknown): Promise<Pictur
 
   const card = document.createElement(CARD_TAG) as PictureStudioCard;
   card.setConfig(config);
-  // Set hass before appending so the card's first render sees it and propagates
-  // it to items. This exercises the first-render timing path: hui-image is
-  // freshly created, its shadow DOM is not yet settled (updateComplete resolves
-  // one microtask later), and applyLiveCameraRatio must await it to act correctly.
+  // Before appending, so that the card's first render has it.
   if (hass !== undefined) (card as unknown as { hass: unknown }).hass = hass;
   host.append(card);
   await card.updateComplete;
