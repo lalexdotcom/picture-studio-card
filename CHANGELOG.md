@@ -2,6 +2,38 @@
 
 ## 1.6.0-beta.3 — unreleased
 
+### Added
+
+- A new item type, **Clickable area** (`type: hotspot`, #4): a part of the
+  picture that takes a tap and shows nothing of its own. Use it to tap the real things in a photo or a
+  camera view — a door, a pool light — without an icon over them. It is invisible
+  on your dashboard. In the card editor, and on a dashboard in edit mode, it shows
+  as a dashed frame over a light tint.
+  It has an optional entity and the usual tap, hold and double-tap actions. As for
+  an icon, a tap opens more-info unless you choose something else.
+  Drag its handles to size it. A corner changes the width and the height freely,
+  and **Shift** keeps the proportions — the reverse of an image. The handles on
+  the edges and the **Alt** key work as they do for an image.
+  When none of its actions can work — no entity to open or toggle, for example —
+  the area turns orange and the item list shows a warning. It stays active all the
+  same, and Home Assistant shows its own error.
+
+### Changed
+
+- The resize frame of an image is now a thin line, exactly on the edge of the
+  image.
+- Items are now drawn on whole pixels, so lines and text are sharper. An item may
+  sit up to half a pixel away from where it did. There is nothing to change in
+  your configuration.
+
+### Fixed
+
+- From the second time you opened the card editor, an image with no source, or a
+  label with nothing to show, was missing from the picture until you opened its
+  row in the list.
+- Grabbing a resize handle slightly off the edge made the image jump, and could
+  change its size even though you had not moved.
+
 ## 1.6.0-beta.2 — 2026-12-23
 
 ### Changed
