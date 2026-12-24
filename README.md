@@ -40,50 +40,78 @@ You can set its [anchor](#anchor), its [size](#size), its [appearance](#appearan
 
 ## Install
 
-### Requirements
+<!-- ha-marketplace:exclude-start -->
 
-**Home Assistant 2026.6.0 or newer.** HACS enforces this and will refuse to install on an older version.
+**Home Assistant 2026.6.0 or newer** is required.
 
-### HACS
+Picture Studio is in the catalog of the **Marketplace**, the community store that comes with Home Assistant since 2026.11. Before that version, the same catalog is reached through **HACS**, which you install yourself.
+
+### Home Assistant 2026.11 and newer: the Marketplace
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=lalexdotcom&repository=picture-studio-card&category=plugin)
+
+The button opens Picture Studio in your own Marketplace. Without it, go to **Settings → Marketplace** and search for **Picture Studio**. You need to be an administrator.
+
+1. Select **Install**, then **Install** again to confirm the version. The first time you use the Marketplace, it asks you to accept that its content comes from the community.
+2. Reload your browser.
+
+If Home Assistant then asks for a restart, do it: it had no `www` folder yet, and only sees a new one when it starts.
+
+New versions appear under **Settings → Updates**, like Home Assistant's own.
+
+### Home Assistant 2026.10 and older: HACS
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=lalexdotcom&repository=picture-studio-card&category=plugin)
 
-Picture Studio is **not** in the default HACS catalog, so it has to be added as a custom repository. The button above does exactly that: HACS asks you to confirm, adds the repository, and opens its page. From there:
+[HACS](https://www.hacs.xyz/docs/use/) has to be installed first. The button opens Picture Studio in it. Without the button, open **HACS** and search for **Picture Studio**.
 
 1. Choose **Download**.
-2. Reload Home Assistant.
-3. Hard-refresh your browser — **Ctrl + F5** on Windows/Linux, **Cmd + Shift + R** on Mac.
+2. Reload your browser.
+
+When you update to Home Assistant 2026.11 or newer, the Marketplace takes over what HACS installed. There is nothing to reinstall.
 
 <details>
-<summary>If the button does not work</summary>
+<summary>If the card does not load after the install</summary>
 
-HACS may not be installed yet, or your instance URL may not be registered with My Home Assistant. Add the repository by hand:
+Your browser may still hold the previous files: hard-refresh it with **Ctrl + F5** on Windows and Linux, or **Cmd + Shift + R** on Mac.
 
-1. Open **HACS** in Home Assistant.
-2. Open the **⋮** menu → **Custom repositories**.
-3. Repository: `lalexdotcom/picture-studio-card` — Type: **Dashboard**.
-4. **Add**, then open **Picture Studio** from the list, and download it as above.
+If you manage your dashboard resources in **YAML**, neither store can add the card to them. Add it yourself under `lovelace: resources:` in `configuration.yaml`, then restart Home Assistant:
 
-One other case needs a manual step: a dashboard in YAML mode, where HACS cannot touch the resource list and says so. Add the resource yourself as described under **Manual install**, with `/hacsfiles/picture-studio-card/picture-studio.js` as the URL.
+```yaml
+- url: /local/community/picture-studio-card/picture-studio.js
+  type: module
+```
+
+With HACS, the address is `/hacsfiles/picture-studio-card/picture-studio.js`. It keeps working in the Marketplace.
 
 </details>
 
 <details>
-<summary>Manual install</summary>
+<summary>Try a beta version</summary>
+
+Betas are offered card by card, by a switch that is disabled at first:
+
+1. Go to **Settings → Devices & services** and open **Marketplace**, or **HACS** before Home Assistant 2026.11.
+2. Open the **Picture Studio** device and select its **Pre-release** entity. In the entity's settings, enable it.
+3. Once it is available, turn the switch on.
+
+The beta then appears under **Settings → Updates**. Turn the switch off to be offered stable versions only.
+
+</details>
+
+<details>
+<summary>Install by hand, without a store</summary>
 
 1. Download `picture-studio.js` from the [latest release](https://github.com/lalexdotcom/picture-studio-card/releases/latest).
-2. Copy it into your Home Assistant `www` directory — `config/www/picture-studio.js`. Create `www` if it does not exist.
-3. Add it as a dashboard resource, in **Settings → Dashboards → ⋮ → Resources → Add resource**:
-   ```yaml
-   url: /local/picture-studio.js
-   type: module
-   ```
-   In YAML mode, put the same two keys under `lovelace: resources:` in `configuration.yaml` instead.
-4. Reload Home Assistant, then hard-refresh your browser.
+2. Copy it into the `www` folder of your Home Assistant configuration. If the folder does not exist, create it and restart Home Assistant.
+3. In **Settings → Dashboards → ⋮ → Resources → Add resource**, enter `/local/picture-studio.js?v=1` and choose **JavaScript module**.
+4. Reload your browser.
 
-Updating means repeating steps 1 and 2, then hard-refreshing. Appending a query string to the resource URL — `/local/picture-studio.js?v=2` — is the reliable way to defeat browser caching.
+To update, replace the file and raise the number after `?v=`, so that browsers fetch the new one.
 
 </details>
+
+<!-- ha-marketplace:exclude-end -->
 
 ### Add the card
 

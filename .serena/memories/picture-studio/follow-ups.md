@@ -680,7 +680,12 @@ Three things it settled that are not about this defect:
 - **The measuring technique is reusable and the plumbing is fragile.** Both are
   recorded under entry 11's "Reaching a real phone" above.
 
-## 13. Getting the card into the default HACS catalog — OPEN, one step left
+## ~~13. Getting the card into the default HACS catalog~~ — DONE 2026-10-18
+
+Closed by hacs/default#10237, merged that day and noticed on 2026-12-24. The README's
+installation section was rewritten then, for the Marketplace that HACS became in Home
+Assistant 2026.11. The removal of `ha-vacances-fr`, #10236, was closed without being
+merged on 2026-11-26. What follows is kept for its findings.
 
 Started 2026-08-22, after 1.5.2 was published. Everything doable from the
 repository is committed; what remains needs the GitHub account.
