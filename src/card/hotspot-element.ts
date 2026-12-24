@@ -50,5 +50,17 @@ export class PictureStudioHotspot extends LitElement {
       width: 100%;
       height: 100%;
     }
+    /* Only rendered while editing: found on a moving picture by its dashes, and
+       seen through by its veil. */
+    .zone {
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      /* The card makes the property transparent on the selected item. A colour
+         and not a width, so the box keeps its size. */
+      border: 2px dashed var(--psc-zone-line, var(--primary-color));
+      border-radius: 4px;
+      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.2);
+    }
   `;
 }

@@ -4,7 +4,17 @@ import { EDITOR_TAG, ICON_TAG, type StateIconConfig, VISIBILITY_SECTION_TAG } fr
 import { PictureStudioEditor } from "../../editor/picture-studio-editor";
 import { PictureStudioVisibilitySection } from "../../editor/visibility-section";
 import type { HomeAssistant } from "../../types";
-import { attach, cleanup, flush, mountCard, wrappers } from "./harness";
+import {
+  attach,
+  cleanup,
+  enterEditing,
+  flush,
+  mountCard,
+  press,
+  release,
+  root,
+  wrappers,
+} from "./harness";
 
 afterEach(cleanup);
 
@@ -220,4 +230,114 @@ it("gives a clickable item a pointer from the card, and never grows an image", a
   await flush();
   expect(getComputedStyle(wrapper).cursor).toBe("pointer");
   expect(getComputedStyle(image).transform).toBe("none");
+});
+
+describe("a hotspot", () => {
+  const mountHotspot = () =>
+    mountCard({
+      type: "custom:picture-studio",
+      image: "/bg.png",
+      items: [{ type: "element", config: { type: "hotspot", entity: "light.a" } }],
+    });
+
+  const painted = (el: Element): string[] => {
+    const style = getComputedStyle(el);
+    return [style.backgroundColor, style.borderTopWidth];
+  };
+
+  it("draws nothing on a dashboard, and still takes the tap", async () => {
+    const card = await mountHotspot();
+    const wrapper = wrappers(card)[0] as HTMLElement;
+    const hotspot = wrapper.firstElementChild as HTMLElement;
+    const box = hotspot.getBoundingClientRect();
+    const hit = (root(card) as ShadowRoot).elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+
+    expect(box.width).toBeGreaterThan(0);
+    expect(hit).toBe(hotspot);
+    expect(painted(hotspot)).toEqual(["rgba(0, 0, 0, 0)", "0px"]);
+    expect(getComputedStyle(wrapper).cursor).toBe("pointer");
+    // The flash a mobile browser paints on a tap would be the one thing to see.
+    // Chrome reads its colour off the outermost element showing a pointer, which
+    // is the card's wrapper and not the hotspot inside it.
+    for (const el of [wrapper, hotspot]) {
+      expect(getComputedStyle(el).getPropertyValue("-webkit-tap-highlight-color")).toBe(
+        "rgba(0, 0, 0, 0)",
+      );
+    }
+  });
+
+  it("is a dashed frame filling its area while the card is edited", async () => {
+    const card = await mountHotspot();
+    card.style.setProperty("--primary-color", "#03a9f4");
+    await enterEditing(card);
+    const wrapper = wrappers(card)[0] as HTMLElement;
+    const zone = (wrapper.firstElementChild as HTMLElement).shadowRoot?.querySelector(
+      ".zone",
+    ) as HTMLElement;
+    const style = getComputedStyle(zone);
+
+    expect([style.borderTopStyle, style.borderTopWidth]).toEqual(["dashed", "2px"]);
+    expect(style.backgroundColor).toBe("rgba(3, 169, 244, 0.2)");
+    expect(zone.getBoundingClientRect()).toEqual(wrapper.getBoundingClientRect());
+  });
+
+  it("drops its dashes while selected, and keeps its veil and its box", async () => {
+    const card = await mountCard({
+      type: "custom:picture-studio",
+      image: "/bg.png",
+      items: [
+        { type: "element", position: { left: "20%" }, config: { type: "hotspot" } },
+        { type: "badge", position: { left: "80%" }, config: { type: "entity" } },
+      ],
+    });
+    card.style.setProperty("--primary-color", "#03a9f4");
+    await enterEditing(card);
+    const [hotspot, badge] = wrappers(card) as [HTMLElement, HTMLElement];
+    const zone = (hotspot.firstElementChild as HTMLElement).shadowRoot?.querySelector(
+      ".zone",
+    ) as HTMLElement;
+    const select = async (wrapper: HTMLElement): Promise<void> => {
+      await press(card, wrapper, { x: 0, y: 0 });
+      await release(card, wrapper, { x: 0, y: 0 });
+      await card.updateComplete;
+    };
+    const look = () => ({
+      line: getComputedStyle(zone).borderTopColor,
+      veil: getComputedStyle(zone).backgroundColor,
+      box: zone.getBoundingClientRect().toJSON(),
+    });
+    const idle = look();
+    expect(idle.line).toBe("rgb(3, 169, 244)");
+
+    await select(hotspot);
+    expect(look()).toEqual({ ...idle, line: "rgba(0, 0, 0, 0)" });
+
+    await select(badge);
+    expect(look()).toEqual(idle);
+  });
+});
+
+/** A line flush against a badge reads as part of it, so this one stands off. */
+it("keeps the wider, detached outline on a selected item that has no handles", async () => {
+  const card = await mountCard({
+    type: "custom:picture-studio",
+    image: "/bg.png",
+    items: [{ type: "badge", config: { type: "entity" } }],
+  });
+  card.style.setProperty("--primary-color", "#03a9f4");
+  await enterEditing(card);
+  const badge = wrappers(card)[0] as HTMLElement;
+  await press(card, badge, { x: 0, y: 0 });
+  await release(card, badge, { x: 0, y: 0 });
+  await card.updateComplete;
+
+  const style = getComputedStyle(badge);
+  expect([style.outlineStyle, style.outlineWidth, style.outlineOffset]).toEqual([
+    "solid",
+    "2px",
+    "1px",
+  ]);
 });

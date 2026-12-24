@@ -292,8 +292,11 @@ export const centerInLayer = (card: PictureStudioCard, el: Element): { x: number
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 
-/** `--psc-ring-centre` at its default: how far the frame stands off the item. */
-const RING = 2;
+/**
+ * `--psc-frame-centre` at its default: how far the middle of the frame's line
+ * stands off the item. Half the line, so its inner side is the item's edge.
+ */
+const FRAME = 0.5;
 
 /**
  * The frame against the ITEM, never against the handles: both are placed from
@@ -302,10 +305,10 @@ const RING = 2;
 export const expectFrameOnItem = (card: PictureStudioCard): void => {
   const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
   const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
-  expect(item.left - frame.left).toBeCloseTo(RING, 1);
-  expect(item.top - frame.top).toBeCloseTo(RING, 1);
-  expect(frame.right - item.right).toBeCloseTo(RING, 1);
-  expect(frame.bottom - item.bottom).toBeCloseTo(RING, 1);
+  expect(item.left - frame.left).toBeCloseTo(FRAME, 1);
+  expect(item.top - frame.top).toBeCloseTo(FRAME, 1);
+  expect(frame.right - item.right).toBeCloseTo(FRAME, 1);
+  expect(frame.bottom - item.bottom).toBeCloseTo(FRAME, 1);
 };
 
 /**

@@ -189,7 +189,7 @@ export class PictureStudioImage extends LitElement {
    *
    * During a resize no `setConfig` fires, so an element whose box has just
    * gained a pixel height would still render `contain` and sit letterboxed
-   * inside the selection ring until the release flipped it to `fill`. The card
+   * inside the frame until the release flipped it to `fill`. The card
    * pushes this for the length of the gesture and drops it at the commit, which
    * restores the derived value. `undefined` means "read the config", which is
    * every moment outside a gesture.

@@ -1404,15 +1404,21 @@ export class PictureStudioCard extends LitElement {
     :host {
       display: block;
       height: 100%;
-      /* The selection ring's geometry, and the one place it is written. An
-         outline is painted OUTSIDE the border box, so the line the eye follows
-         runs offset + width / 2 away from it — a handle centred on the box
-         sits that much INSIDE the ring, which is what it did: 2 px on a 10 px
-         handle, measured in Chromium. The handles subtract this rather than
-         repeat the numbers, so changing the ring moves all eight with it. */
+      /* The two marks of a selection, and the one place their measures are
+         written. They are separate because they answer different needs. The ring
+         is the outline of an item without handles: a line flush against a badge
+         reads as part of it, so it stands off. The frame carries the handles of
+         an item being resized, so it has to sit on the edge it moves: at no
+         offset, the inner side of its line is that edge. */
       --psc-ring-width: 2px;
       --psc-ring-offset: 1px;
-      --psc-ring-centre: calc(var(--psc-ring-offset) + var(--psc-ring-width) / 2);
+      --psc-frame-width: 1px;
+      --psc-frame-offset: 0px;
+      /* How far the middle of the frame's line runs outside the item. The frame
+         and all eight handles are placed from it. */
+      --psc-frame-centre: calc(var(--psc-frame-offset) + var(--psc-frame-width) / 2);
+      /* The line alone: the handles are what gets grabbed. */
+      --psc-frame-opacity: 1;
       /* mdi:eye, inlined once as a mask source. Named here rather than at the
          call site so the glyph is one edit away from being another one. The
          open eye, not the crossed-out one: the mark says the item has
@@ -1557,6 +1563,13 @@ export class PictureStudioCard extends LitElement {
     .item:has(> [clickable]) {
       cursor: pointer;
     }
+    /* A hotspot draws nothing, so the flash a mobile browser paints on a tap
+       would be all it ever showed. Set here and inherited by the element: Chrome
+       takes the colour from the outermost box showing a pointer, which is this
+       wrapper. */
+    .item:has(> picture-studio-hotspot) {
+      -webkit-tap-highlight-color: transparent;
+    }
     /* A soft glow rather than a crisp spread ring, so pointing reads as ambient
        and cannot be mistaken for the selection. Full alpha: at half of it the
        glow was lost on a pale floor plan. box-shadow and not drop-shadow, which
@@ -1570,8 +1583,8 @@ export class PictureStudioCard extends LitElement {
     /* The outline speaks for the item only while the resize tool draws nothing.
        When it mounts anything into .handles it owns the frame instead, and this
        rule falls silent — which is the whole of spec decision 4. It is the common
-       case, not a fallback: resizing applies to an image element and to nothing
-       else, so a badge, an icon and a label all come through here.
+       case, not a fallback: only an image and a hotspot resize, so a badge, an
+       icon and a label all come through here.
        The form on the left names the selected item, so the ring belongs to it and
        to nothing else. .dragging used to carry the ring as well, to bridge the
        frames between a release and the selection arriving through a re-render —
@@ -1584,6 +1597,12 @@ export class PictureStudioCard extends LitElement {
     .root:is(:has(.handles:empty), :has(.item.dragging:not(.selected))) .item.selected {
       outline: var(--psc-ring-width) solid var(--primary-color);
       outline-offset: var(--psc-ring-offset);
+    }
+    /* A selected hotspot has the frame on its edge, and its own dashes under it
+       would read as a second line. Inherited, so the element never learns about
+       the selection. */
+    .editing .item.selected {
+      --psc-zone-line: transparent;
     }
     /* While an item that is NOT the selection is dragged, the chrome would be
        pointing at an item nobody is touching. Hidden rather than emptied: the tool
@@ -1689,10 +1708,10 @@ export class PictureStudioCard extends LitElement {
     /* Everything the tool mounts is placed from the four numbers it writes on
        the layer, so the stylesheet keeps every distance the chrome is made of
        and TypeScript holds none of them. An overridden --psc-handle-size or
-       ring width still moves every handle and the frame together. */
+       frame width still moves every handle and the frame together. */
     .handles .handle {
       position: absolute;
-      --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-ring-centre));
+      --psc-handle-outset: calc(var(--psc-handle-size, 10px) / -2 - var(--psc-frame-centre));
       width: var(--psc-handle-size, 10px);
       height: var(--psc-handle-size, 10px);
       box-sizing: border-box;
@@ -1710,11 +1729,11 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-top-right,
     .handles .handle-right,
     .handles .handle-bottom-right {
-      /* The right edge uses ring-centre with a positive sign: the handle must
+      /* The right edge uses frame-centre with a positive sign: the handle must
          stick out to the right just as the left-edge handle sticks out to the
-         left. --psc-handle-outset subtracts ring-centre, which is right for the
+         left. --psc-handle-outset subtracts frame-centre, which is right for the
          start edges but wrong here — so the formula is stated explicitly. */
-      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+      left: calc((var(--item-x) + var(--item-w)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 10px) / 2);
     }
     .handles .handle-top-left,
     .handles .handle-top,
@@ -1725,7 +1744,7 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-bottom,
     .handles .handle-bottom-right {
       /* Same reasoning as the right-edge rule above, for the bottom edge. */
-      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-ring-centre) - var(--psc-handle-size, 10px) / 2);
+      top: calc((var(--item-y) + var(--item-h)) * 1px + var(--psc-frame-centre) - var(--psc-handle-size, 10px) / 2);
     }
     /* A side handle is the same square as a corner — decided over a longer pill
        shape, so that eight handles read as one family. It sits on the frame
@@ -1749,24 +1768,24 @@ export class PictureStudioCard extends LitElement {
     .handles .handle-bottom-left {
       cursor: nesw-resize;
     }
-    /* The frame stands where the outline stood: an SVG stroke straddles its
-       path, so a box grown by --psc-ring-centre on each side puts the line's
-       centre exactly on the outline's old centre line. overflow: visible is
+    /* An SVG stroke straddles its path, so a box grown by --psc-frame-centre on
+       each side puts the middle of the line that far out. overflow: visible is
        what lets the outer half of the stroke paint; SVG clips to its viewport
        otherwise. */
     .handles .frame {
       position: absolute;
       overflow: visible;
       pointer-events: none;
-      left: calc(var(--item-x) * 1px - var(--psc-ring-centre));
-      top: calc(var(--item-y) * 1px - var(--psc-ring-centre));
-      width: calc(var(--item-w) * 1px + 2 * var(--psc-ring-centre));
-      height: calc(var(--item-h) * 1px + 2 * var(--psc-ring-centre));
+      left: calc(var(--item-x) * 1px - var(--psc-frame-centre));
+      top: calc(var(--item-y) * 1px - var(--psc-frame-centre));
+      width: calc(var(--item-w) * 1px + 2 * var(--psc-frame-centre));
+      height: calc(var(--item-h) * 1px + 2 * var(--psc-frame-centre));
     }
     .handles .frame rect {
       fill: none;
       stroke: var(--primary-color);
-      stroke-width: var(--psc-ring-width);
+      stroke-width: var(--psc-frame-width);
+      stroke-opacity: var(--psc-frame-opacity);
     }
   `;
 }

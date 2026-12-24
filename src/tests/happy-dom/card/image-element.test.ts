@@ -346,7 +346,7 @@ describe("the cursor follows the declared action", () => {
 test("the gesture's stretch overrides the fit mode the config implies", async () => {
   // During a resize no setConfig fires, so an element whose box has just gained
   // a pixel height would still render `contain` and letterbox inside the
-  // selection ring until the release.
+  // frame until the release.
   const el = await mount({ type: "image", width: 40, image: "/a.png" });
   const fit = () => (el.renderRoot.querySelector("hui-image") as { fitMode?: string }).fitMode;
   expect(fit()).toBe("contain");
