@@ -1,5 +1,7 @@
 # Changelog
 
+## 1.6.0-beta.3 — unreleased
+
 ## 1.6.0-beta.2 — 2026-12-23
 
 ### Changed
