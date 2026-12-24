@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.0-beta.3 — unreleased
+## 1.6.0-beta.3 — 2026-12-24
 
 ### Added
 
