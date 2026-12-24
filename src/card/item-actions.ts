@@ -18,7 +18,8 @@ import type { ActionConfig, ElementActions } from "../types";
 /**
  * Whether an action is set and asks for something to happen.
  *
- * Only `undefined` and an explicit `none` say no. A value that is neither — a
+ * Only an absent action and an explicit `none` say no. Absent covers `null`: that
+ * is what a key left empty in the YAML reads as. A value that is neither — a
  * `tap_action: []` or a bare string from a hand-written YAML — reads as an
  * action here, and that is deliberate: the item stays clickable, and Home
  * Assistant's own `handleAction` decides what an unreadable action does, the
@@ -30,8 +31,8 @@ import type { ActionConfig, ElementActions } from "../types";
  * to "not clickable at all", which is further from the documented intent that an
  * action nobody could read falls back to more-info.
  */
-export const hasAction = (action?: ActionConfig): boolean =>
-  action !== undefined && action.action !== "none";
+export const hasAction = (action?: ActionConfig | null): boolean =>
+  action !== undefined && action !== null && action.action !== "none";
 
 interface ActionHandlerElement extends HTMLElement {
   bind?: (element: HTMLElement, options: { hasHold: boolean; hasDoubleClick: boolean }) => void;

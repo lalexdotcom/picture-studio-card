@@ -39,6 +39,8 @@
   "Error". The message now stays.
 - A badge in error stayed in error after you corrected its settings, unless you
   also changed its type. It now shows as soon as the settings are right.
+- A `hold_action:` or `double_tap_action:` left empty in the YAML made an item
+  ignore every tap. An empty action now counts as no action.
 
 ## 1.6.0-beta.2 — 2026-12-23
 

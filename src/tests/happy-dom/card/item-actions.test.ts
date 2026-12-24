@@ -103,6 +103,10 @@ describe("hasAction", () => {
     expect(hasAction({ action: "toggle" })).toBe(true);
   });
 
+  it("says no to a key left empty in the YAML, which reads as null", () => {
+    expect(hasAction(null as never)).toBe(false);
+  });
+
   it("reads an unreadable action as an action, and leaves the verdict to HA", () => {
     // Deliberate — see the note on hasAction. A stricter test here would make
     // such an item non-clickable, further from the intent than the status quo.
@@ -182,3 +186,18 @@ for (const kind of KINDS) {
     });
   });
 }
+
+describe("an action key left empty in the YAML", () => {
+  for (const kind of KINDS) {
+    for (const slot of ["tap_action", "hold_action", "double_tap_action"]) {
+      it(`${kind.name}: an empty ${slot} does not cost the tap`, async () => {
+        wireHandler(placeHandler());
+        const el = await mount(kind, { [slot]: null });
+        const seen: unknown[] = [];
+        el.addEventListener("hass-action", (ev) => seen.push((ev as CustomEvent).detail.action));
+        el.click();
+        expect(seen).toEqual(["tap"]);
+      });
+    }
+  }
+});
