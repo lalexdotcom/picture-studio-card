@@ -54,7 +54,7 @@ You can set its [anchor](#anchor), its size by dragging its handles, and its [vi
 
 <!-- ha-marketplace:exclude-start -->
 
-**Home Assistant 2026.6.0 or newer** is required.
+**Home Assistant 2026.9.0 or newer** is required.
 
 Picture Studio is in the catalog of the **Marketplace**, the community store that comes with Home Assistant since 2026.11. Before that version, the same catalog is reached through **HACS**, which you install yourself.
 
