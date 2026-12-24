@@ -1,7 +1,7 @@
 import type { ActionConfig, ElementActions } from "../types";
 
 /**
- * The action relay both element kinds share, in one place.
+ * The action relay every element kind shares, in one place.
  *
  * It was written twice — `actionHandler`, the `clickable` rule and the whole
  * bind-or-degrade dance existed verbatim in `state-icon-element.ts` and
@@ -10,9 +10,9 @@ import type { ActionConfig, ElementActions } from "../types";
  * fixed in both copies, which is the usual way this kind of duplication
  * announces itself.
  *
- * Nothing here knows what an item draws. That is the whole reason the two kinds
- * can share it: an icon and a label differ in their content, never in how a tap
- * reaches Home Assistant.
+ * Nothing here knows what an item draws. That is the whole reason every kind
+ * can share it: an icon, a label, an image and a clickable area differ in their
+ * content, never in how a tap reaches Home Assistant.
  */
 
 /**
