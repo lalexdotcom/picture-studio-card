@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { type ImageElementConfig, imagePath } from "../config";
-import { effectiveBox } from "../element-box";
+import { effectiveBox, ratioIsForced } from "../element-box";
 import { IMAGE_KIND, withDefaultActions } from "../element-kinds";
 import { hassRenderChanged } from "../has-changed";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
@@ -51,6 +51,134 @@ export const imageSource = (
     return `/api/image_proxy/${config.image_entity}?token=${token}&state=${stateObj.state}`;
   }
   return imagePath(config.image);
+};
+
+/**
+ * Per-page ratio cache, keyed by camera entity id.
+ * Exported so tests can clear it between cases.
+ */
+export const liveCameraRatioCache = new Map<string, string>();
+
+/**
+ * Corrects `hui-image`'s aspect ratio for a live camera.
+ *
+ * **Still needed on 2026.9, this card's minimum**, though what follows is fixed
+ * there (frontend#53810). Until a real stream sends its first frame, `hui-image`
+ * keeps its 16:9 container at `height: 0`, and the player inside it, sized in
+ * percentages, is zero pixels tall: its poster is hidden, and the item is an empty
+ * box that jumps to its shape when the video starts. With a ratio, the player takes
+ * its own height, and shows the camera's picture meanwhile. A camera with no real
+ * stream does not show the difference. Removed on 2026-12-24, and put back for
+ * that reason.
+ *
+ * Verified on HA frontend **20260729.6**: with no `aspectRatio` given and
+ * the camera not yet measured, `hui-image` falls back to a hard-coded
+ * **56.25 % padding-bottom** (16:9). The camera served 600 × 410; the
+ * wrapper came out 600 × 337.5 — a 72.5 px overflow. `_lastImageHeight` is
+ * only set by `_onVideoLoad`, from `ha-camera-stream.offsetHeight`, which is
+ * 0 because the container gave it no height. Measured stable from 200 ms to
+ * 9 s after a card rebuild. It never heals on its own.
+ *
+ * Fix: supply the real ratio via `hui-image`'s public `aspectRatio` property
+ * (the string form `parseAspectRatio` accepts, e.g. `"600x410"`). After
+ * setting it, the container comes out 600 × 410 — equal by construction.
+ *
+ * **Spec tension:** the image-element spec says `aspect_ratio` is "the one
+ * background key an image element must not take" because it makes `hui-image`
+ * build a `.ratio` container that defeats an imposed height. That is about the
+ * **config key**. The case here is the inverse: a live camera is already in
+ * forced keep-ratio (`ratioIsForced` is true), so there is no imposed height
+ * to defeat. These are not in conflict.
+ *
+ * **Guard:** we act only while `hui-image` is demonstrably guessing — its
+ * 16:9 fallback. We read `padding-bottom / offsetWidth` from the open shadow
+ * root and proceed only when the ratio is within 0.002 of 0.5625. When Home
+ * Assistant derives the real ratio itself, that test stops matching and our
+ * value never lands — the workaround retires itself rather than overriding
+ * a proper fix. If you find yourself removing this guard or widening it,
+ * stop and report instead.
+ *
+ * **Cache:** `entity_picture` tokens rotate; the ratio does not. One
+ * measurement per camera entity per page load.
+ *
+ * **Failures:** every failure path (no `entity_picture`, load error, absent
+ * or closed shadow root, not yet connected) degrades to today's behaviour
+ * silently — no throw.
+ */
+export const applyLiveCameraRatio = async (
+  config: ImageElementConfig,
+  hass: HomeAssistant,
+  huiImage: Element,
+): Promise<void> => {
+  if (!ratioIsForced(config)) return;
+
+  // hui-image is a Lit element whose shadow DOM is not settled on the same
+  // turn as our own updated(). Measured on HA frontend 20260729.6: the
+  // container was absent at the first synchronous check; calling setConfig a
+  // second time made it apply immediately — confirming timing, not logic, was
+  // wrong. Fall back to Promise.resolve() for stubs without updateComplete.
+  await ((huiImage as unknown as { updateComplete?: Promise<boolean> }).updateComplete ??
+    Promise.resolve());
+
+  // If the element was removed while we were waiting, the layout it would read
+  // is stale and the aspectRatio it would set lands on an orphaned node.
+  if (!huiImage.isConnected) return;
+
+  // Guard: act only while hui-image is serving its 16:9 guess.
+  // In a real browser getComputedStyle returns pixels ("337.5px" for a 600 px
+  // host); in happy-dom it may return the inline percentage ("56.25%").
+  // Both forms are handled so the happy-dom tests cover the decision logic.
+  const shadow = huiImage.shadowRoot;
+  if (!shadow) return;
+  const container = shadow.querySelector(".container");
+  if (!(container instanceof HTMLElement)) return;
+
+  const pb = window.getComputedStyle(container).paddingBottom;
+  const w = container.offsetWidth;
+
+  let ratio: number | undefined;
+  if (pb.endsWith("%")) {
+    const pct = parseFloat(pb);
+    if (!Number.isNaN(pct)) ratio = pct / 100;
+  } else if (pb.endsWith("px") && w > 0) {
+    ratio = parseFloat(pb) / w;
+  }
+
+  if (ratio === undefined || Math.abs(ratio - 0.5625) >= 0.002) return;
+
+  const cameraEntity = config.camera_image;
+  if (!cameraEntity) return;
+
+  // Cache hit: entity_picture tokens rotate, the ratio does not.
+  if (liveCameraRatioCache.has(cameraEntity)) {
+    const cached = liveCameraRatioCache.get(cameraEntity);
+    if (cached !== undefined) {
+      (huiImage as unknown as { aspectRatio: string }).aspectRatio = cached;
+    }
+    return;
+  }
+
+  const stateObj = hass.states?.[cameraEntity];
+  const entityPicture = (stateObj?.attributes as Record<string, unknown> | undefined)
+    ?.entity_picture as string | undefined;
+  if (!entityPicture) return;
+
+  // Load entity_picture — the HA-published attribute, not a hand-built URL.
+  const img = new Image();
+  img.onerror = (): void => {
+    // A failed load fires no onload and throws nothing — the silent-degrade
+    // requirement already holds in practice. The explicit no-op makes the
+    // failure path visible to a reader who is auditing error handling.
+  };
+  img.onload = () => {
+    const { naturalWidth: imgW, naturalHeight: imgH } = img;
+    if (imgW > 0 && imgH > 0) {
+      const aspectRatio = `${imgW}x${imgH}`;
+      liveCameraRatioCache.set(cameraEntity, aspectRatio);
+      (huiImage as unknown as { aspectRatio: string }).aspectRatio = aspectRatio;
+    }
+  };
+  img.src = entityPicture;
 };
 
 export class PictureStudioImage extends LitElement {
@@ -154,16 +282,22 @@ export class PictureStudioImage extends LitElement {
     // both mean the still image and share a node: rebuilding between them would
     // restart the camera for a distinction hui-image does not make either.
     //
-    // A `hui-image` cannot leave Live, measured in a real Home Assistant (see
-    // `mem:picture-studio/1.6.0-handoff`). Its still-image poller is started from
-    // `connectedCallback` — and only while `cameraView !== "live"` at that
-    // instant — from `willUpdate` on a **`hass`** change, and from the
-    // intersection observer those two create. Nothing watches `cameraView`, so an
-    // element built as a stream keeps `_cameraImageSrc === undefined`, renders no
-    // `<img>` at all and sits on its spinner.
+    // Two things break on a `hui-image` asked to leave Live, and both were
+    // measured in a real Home Assistant (see `mem:picture-studio/1.6.0-handoff`):
     //
-    // Rebuilding is the only re-entry it offers. **Removing this key brings that
-    // back.**
+    // 1. Its still-image poller is started from `connectedCallback` — and only
+    //    while `cameraView !== "live"` at that instant — from `willUpdate` on a
+    //    **`hass`** change, and from the intersection observer those two create.
+    //    Nothing watches `cameraView`, so an element built as a stream keeps
+    //    `_cameraImageSrc === undefined`, renders no `<img>` at all and sits on
+    //    its spinner.
+    // 2. `aspectRatio` is written onto the node by `applyLiveCameraRatio`,
+    //    behind this binding's back. Lit only assigns a property whose committed
+    //    value changed, so a render going `undefined` → `undefined` cannot take
+    //    it back, and the camera's shape outlives Live.
+    //
+    // Rebuilding is the only re-entry `hui-image` offers for the first, and it
+    // settles the second on the way. **Removing this key brings both back.**
     // Nothing else keys it: a fresh node reconnects the camera, far too much to
     // pay for a width being typed into the form.
     return keyed(
@@ -223,6 +357,8 @@ export class PictureStudioImage extends LitElement {
       bindActions(this, config);
     }
     const huiImage = this.renderRoot.querySelector("hui-image");
+    if (this._hass && huiImage) void applyLiveCameraRatio(config, this._hass, huiImage);
+
     const key = pictureKey(config);
     captureRatio(key, huiImage);
     // Measured for real now, so the hint has done its job and must go: leaving

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, rstest } from "@rstest/core";
+import { afterEach, beforeAll, describe, expect, it, rstest } from "@rstest/core";
 import type { EditorChannel } from "../../../broker";
 import { notifyEditors, registerEditor } from "../../../broker";
 import type { PictureStudioImage } from "../../../card/image-element";
@@ -701,8 +701,8 @@ describe("a refused badge while hui-error-badge does not exist", () => {
 
   it("is a hole, and the items around it are drawn", async () => {
     // Home Assistant loads the class with the helpers. This is the day it no
-    // longer does: one missing item, not an empty card. No other block may define
-    // the class before this one, and the next ones need it.
+    // longer does: one missing item, not an empty card. No earlier block may
+    // define the class, since nothing can undefine it.
     expect(customElements.get("hui-error-badge")).toBeUndefined();
     const at = { top: "10%", left: "10%" };
     const card = await mountCard({
@@ -713,7 +713,12 @@ describe("a refused badge while hui-error-badge does not exist", () => {
     });
     expect(wrappers(card)).toHaveLength(1);
     expect(drawn(card)?.config).toEqual({ type: "entity", entity: "light.a" });
+  });
+});
 
+describe("a native badge type outside CORE_BADGES", () => {
+  beforeAll(() => {
+    if (customElements.get("hui-error-badge")) return;
     customElements.define(
       "hui-error-badge",
       class extends HTMLElement {
@@ -724,9 +729,7 @@ describe("a refused badge while hui-error-badge does not exist", () => {
       },
     );
   });
-});
 
-describe("a native badge type outside CORE_BADGES", () => {
   afterEach(() => {
     document.body.replaceChildren();
     installHelpers(); // restore the default loadCardHelpers stub

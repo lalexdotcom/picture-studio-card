@@ -33,7 +33,8 @@ const ratios = new Map<string, string>();
  * What identifies a picture across rebuilds.
  *
  * **Not the URL.** `entity_picture` carries an access token that rotates while
- * the ratio does not. So an entity is named by its id and a file by its path.
+ * the ratio does not — the lesson `liveCameraRatioCache` already learned. So an
+ * entity is named by its id and a file by its path.
  *
  * `state_image` is deliberately not part of the key. A state table swaps the
  * picture as an entity moves, so the remembered shape may be another state's;
@@ -62,8 +63,9 @@ export const recallRatio = (key: string | undefined): string | undefined =>
  * container is a padding box whenever a ratio was imposed, so measuring it would
  * hand back the value we supplied and the memo could never correct itself.
  *
- * The shadow root is open, and it is an internal with no deprecation cycle: every
- * failure path degrades to remembering nothing.
+ * The shadow root is open — the same reach-in `applyLiveCameraRatio` already
+ * makes, and the same internal with no deprecation cycle. Every failure path
+ * degrades to remembering nothing.
  */
 export const captureRatio = (key: string | undefined, huiImage: Element | null): void => {
   if (key === undefined || !huiImage) return;

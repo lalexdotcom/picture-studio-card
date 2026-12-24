@@ -234,7 +234,6 @@ export class PictureStudioCard extends LitElement {
   /** Indexed like _wrappers; a hole where the item carries no conditions. */
   private _probes: (ProbeElement | undefined)[] = [];
   private _renderedTypes: string[] = [];
-  /** One subscription is enough, however many items are waiting on the class. */
   /** Released when the card stops editing; see the broker's card registry. */
   private _unregisterCard?: () => void;
   private _unsubscribe?: () => void;
