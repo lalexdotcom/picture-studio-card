@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0-rc.1 — unreleased
+
+### Changed
+
+- **Home Assistant 2026.9 or newer is now required.** It is the first version that
+  gives the right height to a live camera without a real video stream. On an older
+  one, a card with such a camera as its background was cut off, and its items were
+  not where you had placed them.
+
 ## 1.6.0-beta.3 — 2026-12-24
 
 ### Added
