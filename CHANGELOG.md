@@ -35,6 +35,10 @@
   row in the list.
 - Grabbing a resize handle slightly off the edge made the image jump, and could
   change its size even though you had not moved.
+- Moving any item made every badge in error lose its message and show only the word
+  "Error". The message now stays.
+- A badge in error stayed in error after you corrected its settings, unless you
+  also changed its type. It now shows as soon as the settings are right.
 
 ## 1.6.0-beta.2 — 2026-12-23
 
