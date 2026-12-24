@@ -2,6 +2,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { activeEditor, registerCard, subscribeEditors } from "../broker";
 import {
   BACKGROUND_KEYS,
+  CUSTOM_PREFIX,
   EDITOR_TAG,
   type ElementConfig,
   HOTSPOT_TAG,
@@ -60,6 +61,33 @@ const MARKER_CORNERS: MarkerCorner[] = ["top-left", "top-right", "bottom-left", 
 
 /** Home Assistant's own error badge, the one its detail dialog dumps origConfig from. */
 const ERROR_BADGE_TAG = "hui-error-badge";
+
+const isErrorBadge = (el: LovelaceBadgeElement): boolean =>
+  (el as unknown as HTMLElement).tagName.toLowerCase() === ERROR_BADGE_TAG;
+
+/**
+ * What each error badge was drawn for, as `badgeSource` puts it.
+ *
+ * Kept because an error badge cannot be asked. What it was configured with is
+ * the message it displays, not the item's config.
+ */
+const ERROR_BADGE_SOURCE = new WeakMap<LovelaceBadgeElement, string>();
+
+/**
+ * Everything Home Assistant's answer for a badge depends on: its config, and
+ * whether the element a `custom:` type names exists yet. A resource that loads
+ * late changes the second and not the first.
+ *
+ * As text, because Home Assistant may hand back a copy of a config nobody
+ * changed.
+ */
+const badgeSource = (config: BadgeConfig): string => {
+  const type = String(config.type ?? "");
+  const exists =
+    !type.startsWith(CUSTOM_PREFIX) ||
+    customElements.get(type.slice(CUSTOM_PREFIX.length)) !== undefined;
+  return JSON.stringify([config, exists]);
+};
 
 /**
  * A badge type Home Assistant cannot build, used to make its factory fail on
@@ -858,6 +886,10 @@ export class PictureStudioCard extends LitElement {
           return;
         }
 
+        if (item.type === "badge" && isErrorBadge(child)) {
+          ERROR_BADGE_SOURCE.set(child, badgeSource(item.config));
+        }
+
         const wrapper = document.createElement("div");
         wrapper.className =
           item.type === "element"
@@ -882,7 +914,11 @@ export class PictureStudioCard extends LitElement {
         if (item.type === "unknown") return;
         const child = this._elements[index];
         if (!child) return;
-        child.setConfig(item.config as unknown as BadgeConfig);
+        if (item.type === "badge") {
+          if (!this._configureBadge(child, item.config)) void this._rebuildBadge(index, child);
+        } else {
+          child.setConfig(item.config as unknown as BadgeConfig);
+        }
         // The config the gesture committed has landed, so the element derives
         // its own fit mode again. Left in place, a stale override would outlive
         // a later change made through the form — the element survives a config
@@ -901,6 +937,50 @@ export class PictureStudioCard extends LitElement {
     // Render after wrappers are settled: if the shape changed, the above rebuilt
     // the DOM asynchronously and updated() ran before the new wrappers existed.
     this._renderHandles();
+  }
+
+  /**
+   * Hand a badge its config, and answer whether what is drawn now matches it.
+   *
+   * An error badge is not the badge the item asks for: the item's config would
+   * replace the message it displays, and never turn it into that badge once the
+   * config is repaired. It is left alone while nothing it was drawn for has
+   * changed, and not only to spare work: a new error badge for a missing `custom:`
+   * type starts hidden for two seconds, so rebuilding on every move would make it
+   * blink.
+   */
+  private _configureBadge(badge: LovelaceBadgeElement, config: BadgeConfig): boolean {
+    if (isErrorBadge(badge)) return ERROR_BADGE_SOURCE.get(badge) === badgeSource(config);
+    try {
+      badge.setConfig(config);
+      return true;
+    } catch {
+      // Not reported here: Home Assistant's factory is about to meet the same
+      // refusal, and it logs it and draws it. Left to escape, it would stop the
+      // sync, and no item after this one would get its config, nor any its
+      // position.
+      return false;
+    }
+  }
+
+  /** Ask Home Assistant for a badge again, in place of the one drawn. */
+  private async _rebuildBadge(index: number, old: LovelaceBadgeElement): Promise<void> {
+    const helpers = await window.loadCardHelpers();
+    // A card the edit dialog has replaced shares its elements with the one that
+    // adopted them, and would put a badge of its own, older config among them.
+    // Only that card: another one may be configured while it is off the page, and
+    // nothing would ask again once it is back.
+    if (this._wasEditPreview && !this.isConnected) return;
+    // Read after the await: a newer config may have landed while the helpers
+    // loaded, and a full rebuild may have replaced this badge already.
+    const item = this._config?.items[index];
+    if (item?.type !== "badge" || this._elements[index] !== old) return;
+    const child = this._createChild(item, helpers);
+    if (!child) return;
+    if (isErrorBadge(child)) ERROR_BADGE_SOURCE.set(child, badgeSource(item.config));
+    if (this._hass) child.hass = this._hass;
+    (old as unknown as HTMLElement).replaceWith(child as unknown as HTMLElement);
+    this._elements[index] = child;
   }
 
   private _createChild(

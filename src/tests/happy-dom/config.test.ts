@@ -1151,6 +1151,18 @@ describe("image element", () => {
     expect(config.height).toBe(25);
   });
 
+  test("a height nobody can read is an absent one, in memory and once stored", () => {
+    for (const height of [0, -5, null, "abc", undefined]) {
+      const config = normalizeConfig({ type: CARD_TYPE, items: [item({ width: 40, height })] });
+      const element = itemAt(config, 0);
+      if (element.type !== "element") throw new Error("shape");
+      expect(element.config).not.toHaveProperty("height");
+      const [raw] = storedConfig(config).items as { config: Record<string, unknown> }[];
+      expect(raw?.config).not.toHaveProperty("height");
+      expect(raw?.config.width).toBe(40);
+    }
+  });
+
   test("round trips: an unknown key survives the commit", () => {
     const stored = storedConfig(
       normalizeConfig({ type: CARD_TYPE, items: [item({ future_key: "kept" })] }),

@@ -400,8 +400,11 @@ export const normalizeElementConfig = (
     } as StateLabelConfig;
   }
   if (raw.type === "image") {
+    // Taken out before the spread: a height nobody can read is an absent one, and
+    // the box leaves the key out rather than overwriting it.
+    const { height: _height, ...rest } = raw;
     return {
-      ...raw,
+      ...rest,
       type: "image",
       ...normalizeElementBox(raw, { width: DEFAULT_IMAGE_WIDTH }),
     } as ImageElementConfig;

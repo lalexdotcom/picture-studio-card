@@ -282,14 +282,16 @@ export const createResizeController = (options: ResizeOptions) => {
     if (a.trailing === undefined) return OPEN_BOUNDS;
     const fixed = fixedPoint(a.origin, a.size0, a.trailing, fraction);
     const slopes = edgeSlopes(a.trailing, fraction);
-    return intersect(
-      intersect(
-        sizeRange(fixed, slopes.leading, a.leadingBounds),
-        sizeRange(fixed, slopes.trailing, a.trailingBounds),
-      ),
-      // A box already under the floor is not grown to it, only kept from shrinking.
-      { lo: Math.min(RESIZE_FLOOR_PX, a.size0, a.whole0), hi: Number.POSITIVE_INFINITY },
+    // A box already under the floor is not grown to it, only kept from shrinking.
+    const floor = Math.min(RESIZE_FLOOR_PX, a.size0, a.whole0);
+    const room = intersect(
+      sizeRange(fixed, slopes.leading, a.leadingBounds),
+      sizeRange(fixed, slopes.trailing, a.trailingBounds),
     );
+    // The floor wins over the edges. An item that overflows can have its bounds
+    // closed in one mode and be left no room at all in the other: the largest
+    // size they allow is then negative.
+    return { lo: Math.max(room.lo, floor), hi: Math.max(room.hi, floor) };
   };
 
   /**
@@ -432,11 +434,15 @@ export const createResizeController = (options: ResizeOptions) => {
           state.y.size = wholeWithin(state.y.size0 * scale, boundsY);
         } else if (state.x.size0 > 0) {
           // Only the width is written and the picture makes the height from it, so
-          // the width has to leave room for that height too.
-          state.x.size = wholeWithin(state.x.size0 * scale, {
-            lo: state.x.size0 * kBounds.lo,
-            hi: state.x.size0 * kBounds.hi,
-          });
+          // the width has to leave room for that height too — but never all of it:
+          // a narrow picture scaled down by its height can round to nothing.
+          state.x.size = Math.max(
+            1,
+            wholeWithin(state.x.size0 * scale, {
+              lo: state.x.size0 * kBounds.lo,
+              hi: state.x.size0 * kBounds.hi,
+            }),
+          );
         }
       }
     }
