@@ -92,11 +92,10 @@ export const liveCameraRatioCache = new Map<string, string>();
  *
  * **Guard:** we act only while `hui-image` is demonstrably guessing — its
  * 16:9 fallback. We read `padding-bottom / offsetWidth` from the open shadow
- * root and proceed only when the ratio is within 0.002 of 0.5625. When Home
- * Assistant derives the real ratio itself, that test stops matching and our
- * value never lands — the workaround retires itself rather than overriding
- * a proper fix. If you find yourself removing this guard or widening it,
- * stop and report instead.
+ * root and proceed only when the ratio is within 0.002 of 0.5625. Once the
+ * picture has loaded and Home Assistant has derived the real ratio itself, that
+ * test stops matching and our value never lands over a measured one. If you find
+ * yourself removing this guard or widening it, stop and report instead.
  *
  * **Cache:** `entity_picture` tokens rotate; the ratio does not. One
  * measurement per camera entity per page load.
