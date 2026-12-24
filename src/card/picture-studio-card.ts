@@ -18,14 +18,13 @@ import {
   stubConfig,
 } from "../config";
 import { type ElementBox, elementBoxStyle } from "../element-box";
-import { boxStyleOf, geometryOf, isBoxed } from "../element-geometry";
+import { boxStyleOf, geometryOf, isBoxed, isRatioLocked } from "../element-geometry";
 import { captureRatio, pictureKey, recallRatio } from "../picture-ratio";
 import "./card-heading";
 import "./toolbar";
 import {
   type Anchor,
   axisOffset,
-  DEFAULT_POSITION,
   type MarkerCorner,
   markerCorner,
   type Position,
@@ -258,26 +257,7 @@ export class PictureStudioCard extends LitElement {
 
   private _resize = createResizeTool({
     getSurface: () => this.renderRoot.querySelector(".items"),
-    getAnchor: (index) => {
-      const item = this._config?.items[index];
-      if (!item || item.type === "unknown") return "auto";
-      return item.anchor ?? "auto";
-    },
-    getPosition: (index) => {
-      const item = this._config?.items[index];
-      return item && item.type !== "unknown" ? item.position : { ...DEFAULT_POSITION };
-    },
-    getConfig: (index) => {
-      const item = this._config?.items[index];
-      if (!item || item.type !== "element" || !isBoxed(item.config)) return undefined;
-      return item.config;
-    },
-    getWrapper: (index) => this._wrappers[index],
-    onCommit: (index, box, position) => {
-      const held = geometryOf(this._config?.items[index]);
-      if (!held) return;
-      activeEditor()?.patchGeometry(index, { ...box, position: position ?? held.position });
-    },
+    onCommit: (index, geometry) => activeEditor()?.patchGeometry(index, geometry),
     onStretch: (index, stretched) => {
       const child = this._elements[index] as (HTMLElement & { stretch?: boolean }) | undefined;
       if (child) child.stretch = stretched;
@@ -1178,7 +1158,7 @@ export class PictureStudioCard extends LitElement {
   }
 
   /**
-   * The one place a ToolTarget is built. Everything that can move an item's box
+   * The one place a HandleTarget is built. Everything that can move an item's box
    * comes through here: the two gestures, the commit, the selection, and the
    * relayout nobody announces.
    */
@@ -1192,7 +1172,19 @@ export class PictureStudioCard extends LitElement {
       if (wrapper) this._relayout.observe(wrapper);
       this._watched = wrapper;
     }
-    this._resize.render(wrapper ? { element: wrapper, index: sel as number } : undefined);
+    const item = sel !== undefined ? this._config?.items[sel] : undefined;
+    const geometry = geometryOf(item);
+    this._resize.render(
+      wrapper && geometry && item?.type === "element" && isBoxed(item.config)
+        ? {
+            index: sel as number,
+            element: wrapper,
+            geometry,
+            anchor: item.anchor ?? "auto",
+            lockRatio: isRatioLocked(item.config),
+          }
+        : undefined,
+    );
   }
 
   /**

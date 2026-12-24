@@ -1,3 +1,4 @@
+import { expect } from "@rstest/core";
 import { notifyEditors, registerEditor } from "../../broker";
 import { PictureStudioImage } from "../../card/image-element";
 import { PictureStudioCard } from "../../card/picture-studio-card";
@@ -287,6 +288,22 @@ export const rectInLayer = (
 export const centerInLayer = (card: PictureStudioCard, el: Element): { x: number; y: number } => {
   const r = rectInLayer(card, el);
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+};
+
+/** `--psc-ring-centre` at its default: how far the frame stands off the item. */
+const RING = 2;
+
+/**
+ * The frame against the ITEM, never against the handles: both are placed from
+ * the same four variables, so they agree with each other however stale they are.
+ */
+export const expectFrameOnItem = (card: PictureStudioCard): void => {
+  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
+  const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
+  expect(item.left - frame.left).toBeCloseTo(RING, 1);
+  expect(item.top - frame.top).toBeCloseTo(RING, 1);
+  expect(frame.right - item.right).toBeCloseTo(RING, 1);
+  expect(frame.bottom - item.bottom).toBeCloseTo(RING, 1);
 };
 
 /**

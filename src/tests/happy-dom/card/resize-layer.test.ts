@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { createResizeController } from "../../../card/resize-layer";
-import type { ElementBox, LiveCameraKeys } from "../../../element-box";
-import type { Anchor, Position } from "../../../position";
+import type { BoxGeometry } from "../../../element-geometry";
+import type { Anchor } from "../../../position";
 import type { Grip } from "../../../resize-box";
 
 /**
@@ -12,21 +12,23 @@ import type { Grip } from "../../../resize-box";
  * keep-ratio assertion would pass for the wrong reason.
  */
 const SURFACE = { width: 400, height: 300 };
+/** The stored coordinates of the default box: (40,30) on the surface above. */
+const START = { left: 10, top: 10 };
 
 const setup = (options?: {
   /** The item's box in surface pixels at pointerdown. */
   box?: { x: number; y: number; width: number; height: number };
   /** The intrinsic ratio the stubbed image holds while height is auto. */
   intrinsic?: number;
-  config?: ElementBox & LiveCameraKeys;
+  geometry?: BoxGeometry;
+  lockRatio?: boolean;
   anchor?: Anchor;
-  position?: Position;
   grip?: Grip;
   onFrame?(): void;
 }) => {
   const box = options?.box ?? { x: 40, y: 30, width: 80, height: 40 };
   const intrinsic = options?.intrinsic ?? 2; // width / height
-  const config = options?.config ?? { width: 20 };
+  const geometry = options?.geometry ?? { position: START, width: 20 };
 
   const root = document.createElement("div");
   const surface = document.createElement("div");
@@ -73,19 +75,23 @@ const setup = (options?: {
     } as DOMRect;
   };
 
-  const commits: { index: number; box: ElementBox; position?: Position }[] = [];
+  const commits: { index: number; geometry: BoxGeometry }[] = [];
   const stretches: (boolean | undefined)[] = [];
 
   const controller = createResizeController({
     getHandle: (target) =>
       target === handle
-        ? { element: wrapper, index: 0, grip: options?.grip ?? "bottom-right" }
+        ? {
+            element: wrapper,
+            index: 0,
+            grip: options?.grip ?? "bottom-right",
+            geometry,
+            anchor: options?.anchor ?? "top-left",
+            lockRatio: options?.lockRatio ?? false,
+          }
         : undefined,
     getSurface: () => surface,
-    getAnchor: () => options?.anchor ?? "top-left",
-    getPosition: () => options?.position ?? { left: 10, top: 10 },
-    getConfig: () => config,
-    onCommit: (index, b, position) => commits.push({ index, box: b, position }),
+    onCommit: (index, committed) => commits.push({ index, geometry: committed }),
     onStretch: (_index, stretched) => stretches.push(stretched),
     onFrame: options?.onFrame,
   });
@@ -142,7 +148,7 @@ describe("createResizeController", () => {
     h.send("pointermove", 160, 80);
     h.send("pointerup", 160, 80);
 
-    const box = h.commits[0]?.box as ElementBox;
+    const box = h.commits[0]?.geometry as BoxGeometry;
     // 160x80 in pixels -> 40% of 400 wide. Keep-ratio, so no height is stored.
     expect(box.width).toBeCloseTo(40, 6);
     expect("height" in box).toBe(false);
@@ -170,7 +176,7 @@ describe("createResizeController", () => {
     expect(h.wrapper.style.height).toBe("");
 
     h.send("pointerup", 200, 100, { shiftKey: false });
-    const reLockedBox = h.commits[0]?.box as ElementBox;
+    const reLockedBox = h.commits[0]?.geometry as BoxGeometry;
     expect("height" in reLockedBox).toBe(false);
   });
 
@@ -180,19 +186,19 @@ describe("createResizeController", () => {
     h.send("pointermove", 200, 100, { shiftKey: true });
     h.send("pointerup", 200, 100, { shiftKey: true });
 
-    const box = h.commits[0]?.box as ElementBox;
+    const box = h.commits[0]?.geometry as BoxGeometry;
     expect(box.height).toBeDefined();
   });
 
   it("rewrites an existing height even when the ratio was kept", () => {
     // Branch 2: the item is already stretched, and that stretch is preserved by
     // scaling both numbers rather than by leaving the height where it was.
-    const h = setup({ config: { width: 20, height: 20 } });
+    const h = setup({ geometry: { position: START, width: 20, height: 20 } });
     h.send("pointerdown", 120, 70);
     h.send("pointermove", 200, 70);
     h.send("pointerup", 200, 70);
 
-    const box = h.commits[0]?.box as ElementBox;
+    const box = h.commits[0]?.geometry as BoxGeometry;
     expect(box.height).toBeCloseTo(20 * 1.8, 6);
   });
 
@@ -253,25 +259,26 @@ describe("createResizeController", () => {
   });
 
   it("under a forced ratio SHIFT is inert and no height is created", () => {
-    const h = setup({ config: { width: 20, camera_image: "camera.a", camera_view: "live" } });
+    const h = setup({ lockRatio: true });
     h.send("pointerdown", 120, 70);
     h.send("pointermove", 200, 100, { shiftKey: true });
     expect(h.wrapper.style.height).toBe("");
 
     h.send("pointerup", 200, 100, { shiftKey: true });
-    const forcedBox = h.commits[0]?.box as ElementBox;
+    const forcedBox = h.commits[0]?.geometry as BoxGeometry;
     expect("height" in forcedBox).toBe(false);
   });
 
   it("under a forced ratio a dormant height is scaled, never dropped", () => {
     const h = setup({
-      config: { width: 20, height: 30, camera_image: "camera.a", camera_view: "live" },
+      geometry: { position: START, width: 20, height: 30 },
+      lockRatio: true,
     });
     h.send("pointerdown", 120, 70);
     h.send("pointermove", 200, 70);
     h.send("pointerup", 200, 70);
 
-    const box = h.commits[0]?.box as ElementBox;
+    const box = h.commits[0]?.geometry as BoxGeometry;
     // Width went 80 -> 144, so k = 1.8 and the dormant height follows it.
     expect(box.width).toBeCloseTo(36, 6);
     expect(box.height).toBeCloseTo(54, 6);
@@ -361,7 +368,7 @@ describe("createResizeController", () => {
     h.send("pointerup", 200, 130);
     expect(h.commits).toHaveLength(1);
     // 100 px of a 300 px surface.
-    expect(h.commits[0]?.box).toEqual({ width: 20, height: 33.33 });
+    expect(h.commits[0]?.geometry).toEqual({ position: START, width: 20, height: 33.33 });
   });
 
   it("an east/west grip freezes the height an item did not have", () => {
@@ -378,7 +385,7 @@ describe("createResizeController", () => {
 
     h.send("pointerup", 200, 50);
     // 160 px of 400 wide, 40 px of 300 tall.
-    expect(h.commits[0]?.box).toEqual({ width: 40, height: 13.33 });
+    expect(h.commits[0]?.geometry).toEqual({ position: START, width: 40, height: 13.33 });
   });
 
   it("ignores SHIFT on a side grip: the gesture is already free", () => {
@@ -392,12 +399,16 @@ describe("createResizeController", () => {
     held.send("pointermove", 200, 50);
     held.send("pointerup", 200, 50);
 
-    expect(h.commits[0]?.box).toEqual(held.commits[0]?.box);
+    expect(h.commits[0]?.geometry).toEqual(held.commits[0]?.geometry);
   });
 
   it("resizes a side from the anchor under ALT, on the active axis only", () => {
     // Centre anchor: the box grows both ways on x, and y does not move at all.
-    const h = setup({ grip: "right", anchor: "center", position: { left: 20, top: 20 } });
+    const h = setup({
+      grip: "right",
+      anchor: "center",
+      geometry: { position: { left: 20, top: 20 }, width: 20 },
+    });
     h.send("pointerdown", 120, 50);
     h.send("pointermove", 160, 50, { altKey: true });
 
@@ -425,14 +436,16 @@ describe("createResizeController", () => {
     // deliberately disagree: a round trip through percentOfContainer would answer
     // 20 and silently rewrite the user's number. The inert axis must not be
     // recomputed at all.
-    const h = setup({ grip: "bottom", config: { width: 20.01 } });
+    // The stored left disagrees with its pixels (40 px = 10 %) the same way.
+    const position = { left: 10.01, top: 10 };
+    const h = setup({ grip: "bottom", geometry: { position, width: 20.01 } });
     h.send("pointerdown", 80, 70);
     h.send("pointermove", 80, 130);
     h.send("pointerup", 80, 130);
 
-    expect(h.commits[0]?.box.width).toBe(20.01);
-    // Nothing horizontal moved, so no position is committed at all.
-    expect(h.commits[0]?.position).toBeUndefined();
+    expect(h.commits[0]?.geometry.width).toBe(20.01);
+    // Nothing horizontal moved, so the starting position is committed untouched.
+    expect(h.commits[0]?.geometry.position).toEqual(position);
   });
 
   it("keeps a stored height unscaled when the vertical axis is inert", () => {
@@ -442,12 +455,15 @@ describe("createResizeController", () => {
     // "recommit the stored number" from "round-trip through pixels". The corner
     // path would scale the stored height by the width's own factor; a side grip
     // must leave it exactly as it is, because the axis did not move.
-    const h = setup({ grip: "right", config: { width: 20, height: 13.34 } });
+    const h = setup({
+      grip: "right",
+      geometry: { position: START, width: 20, height: 13.34 },
+    });
     h.send("pointerdown", 120, 50);
     h.send("pointermove", 200, 50);
     h.send("pointerup", 200, 50);
 
-    expect(h.commits[0]?.box).toEqual({ width: 40, height: 13.34 });
+    expect(h.commits[0]?.geometry).toEqual({ position: START, width: 40, height: 13.34 });
   });
 
   it("commits nothing when a side gesture is released where it began", () => {
@@ -504,19 +520,19 @@ describe("createResizeController", () => {
 });
 
 describe("the ALT mode", () => {
-  it("resizes around the anchor and never writes a position", () => {
+  it("resizes around the anchor and commits the position unchanged", () => {
     // Anchor centre: the box grows symmetrically, so the leading edge moves
-    // outward by half of the growth and the commit carries no position.
+    // outward by half of the growth and the anchored point stays put.
     const h = setup({
       box: { x: 160, y: 130, width: 80, height: 40 },
       anchor: "center",
-      position: { left: 50, top: 50 },
+      geometry: { position: { left: 50, top: 50 }, width: 20 },
     });
     h.send("pointerdown", 240, 170);
     h.send("pointermove", 280, 170, { altKey: true });
     h.send("pointerup", 280, 170, { altKey: true });
 
-    expect(h.commits[0]?.position).toBeUndefined();
+    expect(h.commits[0]?.geometry.position).toEqual({ left: 50, top: 50 });
   });
 
   it("refuses to grow an already-overflowing item on the axis that overflows", () => {
@@ -525,7 +541,7 @@ describe("the ALT mode", () => {
     const h = setup({
       box: { x: -20, y: 0, width: 440, height: 220 },
       anchor: "center",
-      position: { left: 50, top: 50 },
+      geometry: { position: { left: 50, top: 50 }, width: 20 },
     });
     h.send("pointerdown", 420, 220);
     h.send("pointermove", 600, 220, { altKey: true });

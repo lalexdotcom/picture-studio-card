@@ -1,9 +1,5 @@
-import {
-  type ElementBox,
-  elementBoxStyle,
-  type LiveCameraKeys,
-  ratioIsForced,
-} from "../element-box";
+import { type ElementBox, elementBoxStyle } from "../element-box";
+import type { BoxGeometry } from "../element-geometry";
 import {
   type Anchor,
   type AxisBounds,
@@ -28,22 +24,13 @@ import {
   requestedSize,
   sizeRange,
 } from "../resize-box";
+import type { HandleTarget, HandleToolOptions } from "./tools/handle-tool";
 
-export interface ResizeHit {
-  element: HTMLElement;
-  index: number;
-  /** Which handle the pointer landed on. */
-  grip: Grip;
-}
+/** The item a press landed on, and which of its handles. */
+export type ResizeHit = HandleTarget<BoxGeometry> & { grip: Grip };
 
-export interface ResizeOptions {
+export interface ResizeOptions extends HandleToolOptions<BoxGeometry> {
   getHandle(target: EventTarget | null): ResizeHit | undefined;
-  getSurface(): HTMLElement | null;
-  getAnchor(index: number): Anchor;
-  getPosition(index: number): Position;
-  getConfig(index: number): (ElementBox & LiveCameraKeys) | undefined;
-  onCommit(index: number, box: ElementBox, position?: Position): void;
-  onStretch?(index: number, stretched: boolean | undefined): void;
   /**
    * Called once per applied frame, after the wrapper's pixels are written — and
    * once more when a gesture that commits nothing puts the item back.
@@ -97,15 +84,8 @@ interface ResizeState {
   pointerId: number;
   x: AxisState;
   y: AxisState;
-  anchor: Anchor;
-  /** `"height" in config` at pointerdown — the STORED key, not the drawn box. */
+  /** Whether there was a STORED height at pointerdown, whatever the drawn box. */
   hadHeight: boolean;
-  /** The stored height, which a forced ratio keeps dormant. */
-  storedHeight: number | undefined;
-  storedWidth: number;
-  forced: boolean;
-  /** The stored coordinates, to tell a real change from none. */
-  position0: Position;
   /** Last pointer position, so the keyboard can replay the same computation. */
   clientX: number;
   clientY: number;
@@ -177,14 +157,14 @@ export const createResizeController = (options: ResizeOptions) => {
     const hit = options.getHandle(ev.target);
     if (!hit) return;
     const surface = options.getSurface();
-    const config = options.getConfig(hit.index);
-    if (!surface || !config) return;
+    if (!surface) return;
 
     const surfaceBox = surface.getBoundingClientRect();
     const box = hit.element.getBoundingClientRect();
     const grabs = gripAxes(hit.grip);
-    const anchor = options.getAnchor(hit.index);
-    const position = options.getPosition(hit.index);
+    const { anchor, geometry } = hit;
+    const { position } = geometry;
+    const hadHeight = geometry.height !== undefined;
 
     state = {
       hit,
@@ -203,15 +183,10 @@ export const createResizeController = (options: ResizeOptions) => {
         grabs.y,
         fractionOf(anchor, position, "y"),
       ),
-      anchor,
-      hadHeight: "height" in config,
-      storedHeight: config.height,
-      storedWidth: config.width,
-      forced: ratioIsForced(config),
-      position0: position,
+      hadHeight,
       clientX: ev.clientX,
       clientY: ev.clientY,
-      stretched: "height" in config,
+      stretched: hadHeight,
       lastFree: false,
       originStyle: {
         left: hit.element.style.left,
@@ -238,7 +213,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // that is what already happened; on y it is the freeze a side handle needs
     // — without it the height would follow the width through the image's own
     // ratio and an east/west drag would be indistinguishable from a corner.
-    if ((state.hadHeight || state.y.trailing === undefined) && !state.forced) {
+    if ((state.hadHeight || state.y.trailing === undefined) && !hit.lockRatio) {
       hit.element.style.height = `${state.y.size0}px`;
     } else {
       hit.element.style.height = "";
@@ -302,7 +277,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // freedom already, so there is no ratio left to lock and SHIFT has nothing
     // to free. `lockedScale` is therefore unreachable from a side grip by
     // structure rather than by a guard.
-    const free = isSideGrip(state.hit.grip) || (shift && !state.forced);
+    const free = isSideGrip(state.hit.grip) || (shift && !state.hit.lockRatio);
     state.lastFree = free;
     const fx = alt ? state.x.anchorFraction : null;
     const fy = alt ? state.y.anchorFraction : null;
@@ -368,7 +343,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // must therefore CLEAR the height, not merely recompute it — leaving it
     // behind breaks nothing visible and commits a height on an item the user
     // left in keep-ratio.
-    const stretched = state.forced ? false : state.hadHeight || free;
+    const stretched = state.hit.lockRatio ? false : state.hadHeight || free;
     el.style.height = stretched ? `${state.y.size}px` : "";
 
     // Read the resolved height back for the three corners whose fixed point is
@@ -428,7 +403,7 @@ export const createResizeController = (options: ResizeOptions) => {
    * visible instead of leaving two copies to drift apart.
    */
   const heightAtPointerDown = (s: ResizeState, surfaceHeight: number): number =>
-    s.storedHeight ?? percentOfContainer(s.y.size0, surfaceHeight);
+    s.hit.geometry.height ?? percentOfContainer(s.y.size0, surfaceHeight);
 
   /**
    * The height to commit, or `undefined` to leave the key out.
@@ -443,11 +418,12 @@ export const createResizeController = (options: ResizeOptions) => {
     stretched: boolean,
     scale: number,
   ): number | undefined => {
+    const stored = s.hit.geometry.height;
     // A forced ratio never renders a height, so the DOM cannot carry one. Scaled
     // by the width's own factor so the dormant box keeps its shape.
     if (!stretched) {
-      return s.forced && s.storedHeight !== undefined
-        ? Math.round(s.storedHeight * scale * 100) / 100
+      return s.hit.lockRatio && stored !== undefined
+        ? Math.round(stored * scale * 100) / 100
         : undefined;
     }
     // The vertical axis never moved: recommit what it had, or — when it had
@@ -459,8 +435,8 @@ export const createResizeController = (options: ResizeOptions) => {
     // the same factor. The pixel computation agrees in a real browser and
     // diverges when the stored height and the rendered one are out of sync,
     // which the suite deliberately provokes, so this formula is the canonical one.
-    if (s.hadHeight && !s.lastFree && s.storedHeight !== undefined) {
-      return Math.round(s.storedHeight * scale * 100) / 100;
+    if (!s.lastFree && stored !== undefined) {
+      return Math.round(stored * scale * 100) / 100;
     }
     return percentOfContainer(s.y.size, surfaceHeight);
   };
@@ -493,10 +469,11 @@ export const createResizeController = (options: ResizeOptions) => {
       return;
     }
 
-    const stretched = s.forced ? false : s.hadHeight || s.stretched;
+    const { anchor, geometry, lockRatio } = s.hit;
+    const stretched = lockRatio ? false : s.hadHeight || s.stretched;
     const scale = s.x.size / s.x.size0;
     const width =
-      s.x.trailing === undefined ? s.storedWidth : percentOfContainer(s.x.size, surfaceBox.width);
+      s.x.trailing === undefined ? geometry.width : percentOfContainer(s.x.size, surfaceBox.width);
     const height = committedHeight(s, surfaceBox.height, stretched, scale);
 
     const box: ElementBox = height === undefined ? { width } : { width, height };
@@ -515,18 +492,18 @@ export const createResizeController = (options: ResizeOptions) => {
     const position: Position = {
       left:
         s.x.trailing === undefined
-          ? s.position0.left
-          : toPercent(s.x.lead, surfaceBox.width, s.x.size, axisOffset(s.anchor, "x")),
+          ? geometry.position.left
+          : toPercent(s.x.lead, surfaceBox.width, s.x.size, axisOffset(anchor, "x")),
       top:
         s.y.trailing === undefined
-          ? s.position0.top
-          : toPercent(s.y.lead, surfaceBox.height, s.y.size, axisOffset(s.anchor, "y")),
+          ? geometry.position.top
+          : toPercent(s.y.lead, surfaceBox.height, s.y.size, axisOffset(anchor, "y")),
     };
 
     // The box as it stood at pointerdown, in the units it will be stored in:
     // the stored number where there is one, the measured pixel size where there
     // is not. Comparing to the CONFIG instead — which is what this line used to
-    // do — makes a frozen height face an absent `storedHeight`, and a number is
+    // do — makes a frozen height face an absent stored one, and a number is
     // not `undefined`, so a side gesture released on the spot would commit and
     // take the image out of keep-ratio.
     //
@@ -534,8 +511,9 @@ export const createResizeController = (options: ResizeOptions) => {
     // height an item had is the forced ratio, which commits on its own branch.
     const height0 = heightAtPointerDown(s, surfaceBox.height);
     const boxChanged =
-      box.width !== s.storedWidth || (box.height !== undefined && box.height !== height0);
-    const moved = position.left !== s.position0.left || position.top !== s.position0.top;
+      box.width !== geometry.width || (box.height !== undefined && box.height !== height0);
+    const moved =
+      position.left !== geometry.position.left || position.top !== geometry.position.top;
 
     if (!boxChanged && !moved) {
       restore();
@@ -545,7 +523,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // Put the derived style back here and not only on the next setConfig: the
     // geometry is identical, so there is no flash, and a commit that Home
     // Assistant coalesces would otherwise leave raw pixels on screen.
-    const style = positionStyle(position, s.anchor);
+    const style = positionStyle(position, anchor);
     const drawn = elementBoxStyle(box);
     s.hit.element.style.left = style.left;
     s.hit.element.style.top = style.top;
@@ -561,7 +539,7 @@ export const createResizeController = (options: ResizeOptions) => {
     // config says instead, so the two agree; `_syncItems` clears it when that
     // config actually lands.
     options.onStretch?.(s.hit.index, box.height !== undefined);
-    options.onCommit(s.hit.index, box, moved ? position : undefined);
+    options.onCommit(s.hit.index, { ...box, position });
   };
 
   const onPointerUp = (ev: PointerEvent): void => endGesture(ev, false);

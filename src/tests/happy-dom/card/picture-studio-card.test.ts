@@ -1220,8 +1220,8 @@ describe("the toolbar", () => {
     expect(recorded).toBeDefined();
     if (recorded === undefined) return; // narrow so the assertions below need no !
     expect(recorded.index).toBe(0);
-    // The key must be absent — `"height" in geometry` is the predicate every reader
-    // uses. `{ height: undefined }` would pass the value check and break the mode.
+    // Keep-ratio is said by leaving the key out, as `geometryOf` does.
+    // `withGeometry` itself reads `height === undefined`.
     expect("height" in recorded.geometry).toBe(false);
   });
 });

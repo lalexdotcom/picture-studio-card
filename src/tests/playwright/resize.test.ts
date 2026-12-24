@@ -3,6 +3,7 @@ import {
   cleanup,
   drag,
   enterEditing,
+  expectFrameOnItem,
   flush,
   LAYER,
   mountCard,
@@ -51,22 +52,6 @@ const armed = async (config: unknown) => {
   await card.updateComplete;
   const handle = root(card).querySelector(".handles .handle-bottom-right") as HTMLElement;
   return { card, spy, wrapper, handle };
-};
-
-/** `--psc-ring-centre` at its default: how far the frame stands off the item. */
-const RING = 2;
-
-/**
- * The frame against the ITEM, never against the handles: both are placed from
- * the same four variables, so they agree with each other however stale they are.
- */
-const expectFrameOnItem = (card: Awaited<ReturnType<typeof mountCard>>): void => {
-  const frame = (root(card).querySelector(".handles .frame") as SVGElement).getBoundingClientRect();
-  const item = (wrappers(card)[0] as HTMLElement).getBoundingClientRect();
-  expect(item.left - frame.left).toBeCloseTo(RING, 1);
-  expect(item.top - frame.top).toBeCloseTo(RING, 1);
-  expect(frame.right - item.right).toBeCloseTo(RING, 1);
-  expect(frame.bottom - item.bottom).toBeCloseTo(RING, 1);
 };
 
 const cancel = async (target: HTMLElement): Promise<void> => {

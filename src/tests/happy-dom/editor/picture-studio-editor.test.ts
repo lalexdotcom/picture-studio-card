@@ -1384,7 +1384,7 @@ describe("patchGeometry", () => {
     expect(firstItem(h.last()).position).toEqual({ left: "10%", top: "20%" });
   });
 
-  it("leaves the position alone when the gesture did not move the box", async () => {
+  it("writes the position the geometry carries", async () => {
     const h = await mountImage();
     h.el.patchGeometry(0, { position, width: 42 });
     // _reemit passes the config through storedConfig, which serialises Position
